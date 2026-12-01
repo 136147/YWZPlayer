@@ -56,7 +56,14 @@ export function SongRow({
             color={colors.accent}
           />
         ) : showIndex && index != null ? (
-          <Text style={{color: colors.textFaint, fontSize: fs(11)}}>
+          <Text
+            numberOfLines={1}
+            style={{
+              width: 26,
+              textAlign: 'center',
+              color: colors.textFaint,
+              fontSize: fs(11),
+            }}>
             {String(index + 1).padStart(2, '0')}
           </Text>
         ) : (
@@ -79,17 +86,20 @@ export function SongRow({
           {song.artist} · {song.album}
         </Text>
       </View>
-      {song.hasLyrics ? (
-        <View
-          style={[
-            styles.lyricBadge,
-            {borderColor: colors.accentDim, backgroundColor: colors.accentDim},
-          ]}>
-          <Text style={{color: colors.accent, fontSize: fs(8), fontWeight: '700'}}>
-            词
-          </Text>
-        </View>
-      ) : null}
+      {/* 「词」标志固定占位：有歌词的显示徽标，没歌词也留同宽空位，保证右侧时长/按钮各行对齐 */}
+      <View style={styles.lyricSlot}>
+        {song.hasLyrics ? (
+          <View
+            style={[
+              styles.lyricBadge,
+              {borderColor: colors.accentDim, backgroundColor: colors.accentDim},
+            ]}>
+            <Text style={{color: colors.accent, fontSize: fs(8), fontWeight: '700'}}>
+              词
+            </Text>
+          </View>
+        ) : null}
+      </View>
       <Text style={{color: colors.textFaint, fontSize: fs(10), marginRight: 4}}>
         {formatDuration(song.durationMs)}
       </Text>
@@ -120,14 +130,20 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   leading: {
-    width: 20,
+    width: 28,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 2,
   },
   middle: {
     flex: 1,
-    marginRight: 8,
+    marginRight: 6,
+  },
+  lyricSlot: {
+    width: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 4,
   },
   lyricBadge: {
     borderRadius: 4,

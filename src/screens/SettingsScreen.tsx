@@ -1,5 +1,6 @@
 import React, {useCallback, useState} from 'react';
 import {
+  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -272,7 +273,24 @@ export function SettingsScreen() {
           label="清空播放队列"
           hint={`当前队列 ${queue.length} 首`}
           danger={queue.length > 0}
-          onPress={queue.length > 0 ? clearPlayback : undefined}
+          onPress={
+            queue.length > 0
+              ? () => {
+                  Alert.alert(
+                    '清空播放队列',
+                    '清空后播放队列里的歌曲都会被移除，当前播放也会停止。确定要清空吗？',
+                    [
+                      {text: '取消', style: 'cancel'},
+                      {
+                        text: '清空',
+                        style: 'destructive',
+                        onPress: clearPlayback,
+                      },
+                    ],
+                  );
+                }
+              : undefined
+          }
           right={<IconImage source={chevronRightIcon} size={24} color={colors.textFaint} />}
         />
 
