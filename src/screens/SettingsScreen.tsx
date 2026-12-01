@@ -17,7 +17,6 @@ import {getAppInfo, getPermissionStatus} from '../services/scanner';
 import type {AppInfo, OrientationMode, SortMode} from '../types';
 import {formatDateTime} from '../utils/format';
 import {Screen} from '../components/Common';
-import {useBackToHomeTab} from '../utils/backHandling';
 
 function Row({
   label,
@@ -129,7 +128,6 @@ function Segmented<T extends string>({
 const FORMAT_CHIPS = ['MP3', 'FLAC', 'AAC', 'M4A', 'OGG', 'OPUS', 'WAV', 'AIFF', 'MKA', 'AMR', 'MIDI'];
 
 export function SettingsScreen() {
-  useBackToHomeTab();
   const {
     songs,
     playlists,

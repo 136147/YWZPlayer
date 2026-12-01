@@ -1,64 +1,80 @@
-import {useCallback, useRef} from 'react';
+import {useEffect, useRef} from 'react';
 import {BackHandler, ToastAndroid} from 'react-native';
-import {useFocusEffect, useNavigation} from '@react-navigation/native';
 
-/**
- * 首页（根页面）按系统返回键：等一会再按一次才退出应用，第一次只提示。
- *
- * 「不是立即退出」有两条约束要同时满足：
- * 1. targetSdk 36 的机子上 Android 15+ 默认开启预测式返回手势，
- *    系统会绕过 onBackPressed，导致这里的 JS 监听收不到事件、按一下就退出。
- *    已在 AndroidManifest 里显式 `android:enableOnBackInvokedCallback="false"`
- *    回到传统返回路径（见 react-native#58407）。
- * 2. 两次按下的间隔窗口给足 2.5 秒：手慢一点也算「再按一次」，
- *    超时后重新提示，且不会误退。
- */
+import {navigationRef} from '../navigation/navigationRef';
+
 const EXIT_WINDOW_MS = 2500;
+const EXIT_MESSAGE = '再按一次退出 YWZPlayer';
+const TAB_ROUTES = new Set(['Home', 'Search', 'Playlists', 'Settings']);
 
-export function useDoubleBackToExit(message = '再按一次退出 YWZPlayer') {
-  const lastPressRef = useRef(0);
-
-  useFocusEffect(
-    useCallback(() => {
-      const subscription = BackHandler.addEventListener(
-        'hardwareBackPress',
-        () => {
-          const now = Date.now();
-          if (now - lastPressRef.current < EXIT_WINDOW_MS) {
-            lastPressRef.current = 0;
-            BackHandler.exitApp();
-            return true;
-          }
-          lastPressRef.current = now;
-          ToastAndroid.show(message, ToastAndroid.SHORT);
-          return true;
-        },
-      );
-      return () => {
-        subscription.remove();
-        // 离开首页时作废计时：从别的页面退回来不会被算成「第二次」
-        lastPressRef.current = 0;
-      };
-    }, [message]),
-  );
+function currentRouteName(): string | undefined {
+  return navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;
 }
 
 /**
- * 非首页 Tab（搜索/歌单/设置）按返回键：先回到首页，而不是直接退出或产生重复页面。
+ * 全局 Android 返回键处理（App 级常驻监听，不再挂到各屏幕的 useFocusEffect 上）。
+ *
+ * 背景（1.1.4 用户反馈）：冷启动后按一次返回键，App 直接退到手机桌面 —— 播放还在
+ * 继续（媒体通知还在），但从通知栏点回 App 后再按返回，反而要按两次才真正退出。
+ * 说明返回事件存在两条不同路径：
+ *
+ * 1. 预测式返回（Android 15+/targetSdk 35+ 默认开启）：系统自己处理返回手势，不走
+ *    onBackPressed，JS 的 hardwareBackPress 收不到事件 → 一次就退。1.1.4 已在
+ *    AndroidManifest 加 `android:enableOnBackInvokedCallback="false"` 关掉它
+ *    （参考 react-native#58407）。
+ * 2. 传统返回事件：以前监听是在 HomeScreen 的 useFocusEffect 里挂的，冷启动焦点
+ *    建立时机、从后台/通知栏回来时焦点恢复顺序都会影响它，于是出现「有时第一次
+ *    就退出、有时要按两次」。
+ *
+ * 现在改成「全局常驻监听 + 路由判断」，任何入口（冷启动、后台回来、通知栏进来）
+ * 行为一致：
+ * - 根 Tab 页（首页）：第一次提示「再按一次退出」，2.5 秒内第二次才真正退出；
+ * - 其它 Tab（搜索/歌单/设置）：先切回首页，不直接退；
+ * - 栈内二级页（播放页/队列/歌单详情/收藏/歌词）：不拦截，交给 native-stack 出栈。
  */
-export function useBackToHomeTab() {
-  const navigation = useNavigation();
+export function useAndroidBackGuard(): void {
+  const lastPressRef = useRef(0);
 
-  useFocusEffect(
-    useCallback(() => {
-      const subscription = BackHandler.addEventListener(
-        'hardwareBackPress',
-        () => {
-          navigation.navigate('Home' as never);
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        const routeName = currentRouteName();
+
+        // 栈内二级页：按返回先出栈（native-stack 原生 fragment 出栈），不在这里拦
+        if (routeName && routeName !== 'Tabs' && !TAB_ROUTES.has(routeName)) {
+          lastPressRef.current = 0;
+          return false;
+        }
+
+        // 其它 Tab：先回首页
+        if (
+          routeName === 'Search' ||
+          routeName === 'Playlists' ||
+          routeName === 'Settings'
+        ) {
+          lastPressRef.current = 0;
+          // Tabs 嵌套参数没在 RootStackParamList 里声明 screen，这里绕开严格类型
+          const navigate = navigationRef.navigate as unknown as (
+            name: string,
+            params?: object,
+          ) => void;
+          navigate('Tabs', {screen: 'Home'});
           return true;
-        },
-      );
-      return () => subscription.remove();
-    }, [navigation]),
-  );
+        }
+
+        // 根页面（首页 / Tabs / 导航尚未就绪）：两次返回才退出
+        const now = Date.now();
+        if (now - lastPressRef.current < EXIT_WINDOW_MS) {
+          lastPressRef.current = 0;
+          BackHandler.exitApp();
+          return true;
+        }
+        lastPressRef.current = now;
+        ToastAndroid.show(EXIT_MESSAGE, ToastAndroid.SHORT);
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, []);
 }

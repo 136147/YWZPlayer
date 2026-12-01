@@ -17,7 +17,6 @@ import type {Song, SortMode} from '../types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
-import {useDoubleBackToExit} from '../utils/backHandling';
 import {
   EmptyState,
   PrimaryButton,
@@ -42,7 +41,6 @@ const SORT_LABELS: Record<SortMode, string> = {
 };
 
 export function HomeScreen({navigation}: Props) {
-  useDoubleBackToExit();
   const stackNavigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {

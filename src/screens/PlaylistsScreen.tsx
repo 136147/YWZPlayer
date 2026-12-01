@@ -9,12 +9,10 @@ import {useTheme} from '../theme/theme';
 import {formatCount} from '../utils/format';
 import {EmptyState, Screen} from '../components/Common';
 import {ActionSheetModal, NamePromptModal} from '../components/Modals';
-import {useBackToHomeTab} from '../utils/backHandling';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Tabs'>;
 
 export function PlaylistsScreen({navigation}: any) {
-  useBackToHomeTab();
   const {
     playlists,
     createPlaylist,

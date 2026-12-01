@@ -72,6 +72,8 @@ interface PlayerContextValue {
   removeFromQueue: (queueIndex: number) => void;
   moveQueueItem: (from: number, to: number) => void;
   clearPlayback: () => void;
+  /** 本次启动按「续播上次播放」自动进入播放状态（App 层据此自动跳播放页） */
+  autoResumed: boolean;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -81,6 +83,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
   const videoRef = useRef<VideoRef>(null);
   const pendingSeekRef = useRef<number | null>(null);
   const resumedRef = useRef(false);
+  const [autoResumed, setAutoResumed] = useState(false);
 
   const [queue, setQueue] = useState<Song[]>([]);
   const [order, setOrder] = useState<number[]>([]);
@@ -134,6 +137,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       setContextLabel(saved.contextLabel || '上次播放');
       // 退出时正在播放的，重开直接续播；否则保持暂停等待用户点击
       setIsPlaying(saved.playing === true);
+      setAutoResumed(saved.playing === true);
     })().catch(error => {
       console.warn('[YWZPlayer] 恢复播放失败', error);
     });
@@ -201,6 +205,8 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       setDurationMs(songs[safeIndex].durationMs);
       setIsPlaying(true);
       setContextLabel(label ?? '');
+      // 用户主动点播新歌：取消「启动续播后跳播放页」的资格
+      setAutoResumed(false);
     },
     [shuffle],
   );
@@ -559,9 +565,11 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       removeFromQueue,
       moveQueueItem,
       clearPlayback,
+      autoResumed,
     }),
     [
       queue,
+      autoResumed,
       currentSong,
       isPlaying,
       positionMs,

@@ -10,10 +10,8 @@ import {useTheme} from '../theme/theme';
 import {EmptyState, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
-import {useBackToHomeTab} from '../utils/backHandling';
 
 export function SearchScreen() {
-  useBackToHomeTab();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {sortedSongs, favoriteSet, toggleFavorite} = useLibrary();

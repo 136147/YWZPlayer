@@ -22,6 +22,8 @@ import {PlayerProvider} from './state/PlayerContext';
 import {ThemeProvider, isLightTheme, useTheme} from './theme/theme';
 import {MiniPlayer} from './components/MiniPlayer';
 import {BootSplash, SPLASH_BACKGROUND} from './components/BootSplash';
+import {BackExitGuard, LaunchJump} from './components/AppBehaviors';
+import {navigationRef} from './navigation/navigationRef';
 import {HomeScreen} from './screens/HomeScreen';
 import {SearchScreen} from './screens/SearchScreen';
 import {PlaylistsScreen} from './screens/PlaylistsScreen';
@@ -138,7 +140,7 @@ function RootNavigator() {
         backgroundColor={colors.background}
       />
       <PlayerProvider>
-        <NavigationContainer theme={navTheme}>
+        <NavigationContainer ref={navigationRef} theme={navTheme}>
           <RootStack.Navigator screenOptions={stackOptions}>
             <RootStack.Screen name="Tabs" component={Tabs} />
             <RootStack.Screen
@@ -155,6 +157,8 @@ function RootNavigator() {
             <RootStack.Screen name="Lyrics" component={LyricsScreen} />
           </RootStack.Navigator>
         </NavigationContainer>
+        <LaunchJump />
+        <BackExitGuard />
       </PlayerProvider>
     </SafeAreaView>
   );
