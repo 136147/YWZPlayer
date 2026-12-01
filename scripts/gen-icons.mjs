@@ -144,6 +144,9 @@ function pathToPolygons(d) {
           polys.push(cur);
           cur = [];
         }
+        // 闭合路径后当前点回到子路径起点（SVG 语义），否则后续相对坐标会整体偏移
+        x = startX;
+        y = startY;
         break;
       case 'C': {
         // 三次贝塞尔：按控制多边形长度自适应切分，离散成折线后照常参与扫描线填充

@@ -130,7 +130,7 @@ export function HomeScreen({navigation}: Props) {
                 opacity: pressed ? 0.8 : 1,
               },
             ]}>
-            <Text style={{color: colors.text, fontWeight: '600', fontSize: fs(14)}}>
+            <Text style={{color: colors.text, fontWeight: '600', fontSize: fs(13)}}>
               收藏夹
             </Text>
           </Pressable>
@@ -144,7 +144,7 @@ export function HomeScreen({navigation}: Props) {
                 opacity: pressed ? 0.8 : 1,
               },
             ]}>
-            <Text style={{color: colors.text, fontWeight: '600', fontSize: fs(14)}}>
+            <Text style={{color: colors.text, fontWeight: '600', fontSize: fs(13)}}>
               播放队列
             </Text>
           </Pressable>
@@ -162,10 +162,8 @@ export function HomeScreen({navigation}: Props) {
                 opacity: pressed ? 0.8 : 1,
               },
             ]}>
-            <IconImage source={searchIcon} size={18} color={colors.text} />
+            <IconImage source={searchIcon} size={20} color={colors.text} />
           </Pressable>
-        </View>
-        <View style={styles.actionsRow}>
           <Pressable
             onPress={scanLibrary}
             disabled={scanning}
@@ -177,7 +175,7 @@ export function HomeScreen({navigation}: Props) {
               },
             ]}>
             <Text style={{color: colors.onAccent, fontWeight: '800', fontSize: fs(13)}}>
-              {scanning ? '正在扫描…' : songs.length > 0 ? '重新扫描' : '扫描本地音频'}
+              {scanning ? '扫描中…' : songs.length > 0 ? '重新扫描' : '扫描本地音频'}
             </Text>
           </Pressable>
         </View>
@@ -364,29 +362,29 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   actions: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
     marginTop: 10,
-    gap: 8,
   },
   actionsRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   actionButton: {
     borderRadius: 999,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 8,
   },
   actionGhost: {
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     paddingVertical: 8,
   },
   searchButton: {
     width: 40,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 0,

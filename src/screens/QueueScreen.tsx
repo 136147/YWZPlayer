@@ -101,9 +101,7 @@ export function QueueScreen({navigation}: Props) {
             播放队列
           </Text>
           <Text style={{color: colors.textDim, fontSize: fs(11), marginTop: 2}}>
-            {keyword
-              ? `${rows.length} / ${queue.length} 首 · 点按切换，长按管理`
-              : `共 ${queue.length} 首 · 点按切换，长按管理`}
+            {keyword ? `${rows.length} / ${queue.length} 首` : `共 ${queue.length} 首`}
           </Text>
         </View>
         {queue.length > 0 ? (
