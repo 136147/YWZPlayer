@@ -255,6 +255,15 @@ export function PlayerScreen({navigation}: Props) {
           收藏夹
         </Text>
       </Pressable>
+      {/* 与首页列表「⋯ → 添加到歌单」同一套选择器；和收藏按钮同排、同尺寸 */}
+      <Pressable onPress={() => setPickerOpen(true)} style={styles.secondaryItem}>
+        <View style={[styles.secondaryIcon, {height: ss(26)}]}>
+          <IconImage source={playlistAddIcon} size={24} color={colors.textDim} />
+        </View>
+        <Text style={{color: colors.textDim, fontSize: fs(10), marginTop: ss(3)}}>
+          歌单
+        </Text>
+      </Pressable>
     </View>
   );
 
@@ -268,22 +277,12 @@ export function PlayerScreen({navigation}: Props) {
           正在播放
         </Text>
         {/* 返回主页：直接弹回导航栈根部，避免在栈里再压入一个 Tabs 造成返回键回退到歌词 */}
-        <View style={{flexDirection: 'row', alignItems: 'center'}}>
-          <Pressable
-            onPress={() => setPickerOpen(true)}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel="添加到歌单"
-            style={styles.homeButton}>
-            <IconImage source={playlistAddIcon} size={22} color={colors.textDim} />
-          </Pressable>
-          <Pressable
-            onPress={() => navigation.popToTop()}
-            hitSlop={10}
-            style={styles.homeButton}>
-            <Text style={{color: colors.textDim, fontSize: fs(19)}}>⌂</Text>
-          </Pressable>
-        </View>
+        <Pressable
+          onPress={() => navigation.popToTop()}
+          hitSlop={10}
+          style={styles.homeButton}>
+          <Text style={{color: colors.textDim, fontSize: fs(19)}}>⌂</Text>
+        </Pressable>
       </View>
 
       {isLandscape ? (

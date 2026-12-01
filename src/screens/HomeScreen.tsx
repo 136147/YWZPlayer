@@ -20,10 +20,12 @@ import {useTheme} from '../theme/theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   EmptyState,
+  IconImage,
   PrimaryButton,
   Screen,
   SectionHeader,
 } from '../components/Common';
+import searchIcon from '../assets/icons/search.png';
 import {SongRow} from '../components/SongRow';
 import {SongSectionList} from '../components/SongSectionList';
 import {useScrollIndicator} from '../components/ScrollIndicator';
@@ -157,6 +159,22 @@ export function HomeScreen({navigation}: Props) {
           <Text style={{color: colors.text, fontWeight: '600', fontSize: fs(14)}}>
             播放队列
           </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => navigation.navigate('Search')}
+          accessibilityRole="button"
+          accessibilityLabel="搜索"
+          hitSlop={6}
+          style={({pressed}) => [
+            styles.actionGhost,
+            styles.searchButton,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              opacity: pressed ? 0.8 : 1,
+            },
+          ]}>
+          <IconImage source={searchIcon} size={18} color={colors.text} />
         </Pressable>
       </View>
 
@@ -357,6 +375,13 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
     paddingVertical: 8,
+  },
+  searchButton: {
+    width: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 0,
+    paddingVertical: 0,
   },
   banner: {
     marginHorizontal: 20,

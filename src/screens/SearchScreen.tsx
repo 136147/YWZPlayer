@@ -1,9 +1,10 @@
-import React, {useMemo, useState} from 'react';
+import React, {useMemo, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, TextInput, View} from 'react-native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useNavigation} from '@react-navigation/native';
 
 import type {RootStackParamList} from '../navigation/types';
+import type {Song} from '../types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
@@ -11,16 +12,31 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EmptyState, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
+import {
+  makeScrollToIndexFailed,
+  useAutoScrollToCurrent,
+} from '../components/useAutoScrollToCurrent';
+import {ActionSheetModal, PlaylistPickerModal} from '../components/Modals';
 
 export function SearchScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const {sortedSongs, favoriteSet, toggleFavorite} = useLibrary();
+  const {
+    sortedSongs,
+    favoriteSet,
+    toggleFavorite,
+    playlists,
+    addToPlaylist,
+    createPlaylist,
+  } = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
   const insets = useSafeAreaInsets();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [query, setQuery] = useState('');
+  const [moreSong, setMoreSong] = useState<Song | null>(null);
+  const [pickerSong, setPickerSong] = useState<Song | null>(null);
+  const listRef = useRef<FlatList<Song>>(null);
 
   const results = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -34,6 +50,9 @@ export function SearchScreen() {
         .includes(keyword),
     );
   }, [query, sortedSongs]);
+
+  // 和首页一致：进入/返回搜索页时定位到正在播放的歌
+  useAutoScrollToCurrent(listRef, results, currentSong?.id);
 
   return (
     <Screen>
@@ -74,18 +93,21 @@ export function SearchScreen() {
       ) : (
         <View style={{flex: 1}}>
           <FlatList
+            ref={listRef}
             data={results}
             keyExtractor={item => item.id}
             renderItem={({item, index}) => (
+              // 与首页同一套行组件与「⋯」菜单能力（收藏 / 添加到歌单 / 打开播放页）
               <SongRow
                 song={item}
-                favorite={favoriteSet.has(item.id)}
                 active={currentSong?.id === item.id}
+                favorite={favoriteSet.has(item.id)}
                 onPress={() => {
-                  playQueue(results, index, `搜索「${query.trim()}」`);
+                  playQueue(results, index, query.trim() ? `搜索「${query.trim()}」` : '全部歌曲');
                   navigation.navigate('Player');
                 }}
                 onToggleFavorite={() => toggleFavorite(item.id)}
+                onMore={() => setMoreSong(item)}
               />
             )}
             contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
@@ -93,10 +115,58 @@ export function SearchScreen() {
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}
+            onScrollToIndexFailed={makeScrollToIndexFailed(listRef)}
           />
           {indicator}
         </View>
       )}
+
+      <ActionSheetModal
+        visible={moreSong != null}
+        title={moreSong?.title}
+        items={[
+          {
+            label: '添加到歌单',
+            onPress: () => setPickerSong(moreSong),
+          },
+          {
+            label: moreSong
+              ? favoriteSet.has(moreSong.id)
+                ? '取消收藏'
+                : '收藏'
+              : '收藏',
+            onPress: () => {
+              if (moreSong) {
+                toggleFavorite(moreSong.id);
+              }
+            },
+          },
+          {
+            label: '打开播放页',
+            onPress: () => navigation.navigate('Player'),
+          },
+        ]}
+        onClose={() => setMoreSong(null)}
+      />
+      <PlaylistPickerModal
+        visible={pickerSong != null}
+        playlists={playlists}
+        songTitle={pickerSong?.title}
+        onPick={playlistId => {
+          if (pickerSong) {
+            addToPlaylist(playlistId, [pickerSong.id]);
+          }
+          setPickerSong(null);
+        }}
+        onCreateAndAdd={name => {
+          const created = createPlaylist(name);
+          if (pickerSong) {
+            addToPlaylist(created.id, [pickerSong.id]);
+          }
+          setPickerSong(null);
+        }}
+        onClose={() => setPickerSong(null)}
+      />
     </Screen>
   );
 }
