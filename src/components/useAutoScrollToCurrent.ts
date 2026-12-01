@@ -22,7 +22,9 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
   data: T[],
   currentSongId: string | undefined,
   viewPosition = 0.4,
+  options: {visibleScroll?: boolean} = {},
 ) {
+  const {visibleScroll = true} = options;
   const dataRef = useRef(data);
   dataRef.current = data;
   const lastDoneRef = useRef<string | undefined>(undefined);
@@ -54,13 +56,19 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
       return () => clearTimeout(timer);
     }
 
+    if (!visibleScroll) {
+      // 对于常驻 Tab（首页/搜索），可见时绝不滚动：只允许在不可见期间后台定位，
+      // 否则冷启动当前歌曲靠后时，一进首页就会看到列表自己滚下去。
+      return;
+    }
+
     // 可见时兜底：等一帧让列表完成布局
     const timer = setTimeout(() => {
       scroll();
       lastDoneRef.current = currentSongId;
     }, 80);
     return () => clearTimeout(timer);
-  }, [currentSongId, isFocused, length, listRef, viewPosition]);
+  }, [currentSongId, isFocused, length, listRef, viewPosition, visibleScroll]);
 }
 
 /**

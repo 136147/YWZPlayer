@@ -95,8 +95,12 @@ export function SongSectionList({
         lastScrolledIdRef.current = undefined;
       }
     };
-    // 不可见时后台滚好，切回来时列表已经就位，看不到滚动
-    const timer = setTimeout(scroll, isFocused ? 80 : 300);
+    if (isFocused) {
+      // 首页常驻可见：绝不在可见时滚动，否则冷启动/进播放页返回都会看到列表自己滚。
+      // 只在不可见（被切走、在播放页后面）期间后台定位。
+      return;
+    }
+    const timer = setTimeout(scroll, 300);
     return () => clearTimeout(timer);
   }, [activeSongId, isFocused, grouped.length]);
 

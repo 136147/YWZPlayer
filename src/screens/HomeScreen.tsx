@@ -71,7 +71,9 @@ export function HomeScreen({navigation}: Props) {
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const listRef = useRef<FlatList<Song>>(null);
   // 首页是 tab：从播放页返回、或从别的 tab 切回来时都要定位到正在播放的歌
-  useAutoScrollToCurrent(listRef, sortedSongs, currentSong?.id);
+  useAutoScrollToCurrent(listRef, sortedSongs, currentSong?.id, 0.4, {
+    visibleScroll: false,
+  });
   const [moreSong, setMoreSong] = useState<Song | null>(null);
   const [pickerSong, setPickerSong] = useState<Song | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
