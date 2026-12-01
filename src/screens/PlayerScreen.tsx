@@ -16,6 +16,7 @@ import {
   Cover,
   IconButton,
   PlayPauseButton,
+  RepeatIcon,
   Screen,
 } from '../components/Common';
 import {SeekBar} from '../components/SeekBar';
@@ -145,15 +146,23 @@ export function PlayerScreen({navigation}: Props) {
 
   const controls = (
     <View style={styles.controls}>
-      <IconButton
-        label={PLAY_MODE_ICONS[playMode]}
-        size={44}
-        active={playMode !== 'order'}
-        color={playMode !== 'order' ? colors.accent : colors.textDim}
-        onPress={() => setModeSheet(true)}
-        hitSlop={6}
-      />
-      <IconButton label="⏮" size={48} color={colors.text} onPress={prev} />
+      {playMode === 'loop' || playMode === 'one' ? (
+        <Pressable
+          onPress={() => setModeSheet(true)}
+          hitSlop={6}
+          style={styles.modeButton}>
+          <RepeatIcon one={playMode === 'one'} size={26} color={colors.accent} />
+        </Pressable>
+      ) : (
+        <IconButton
+          label={PLAY_MODE_ICONS[playMode]}
+          size={44}
+          active={playMode !== 'order'}
+          color={playMode !== 'order' ? colors.accent : colors.textDim}
+          onPress={() => setModeSheet(true)}
+          hitSlop={6}
+        />
+      )}      <IconButton label="⏮" size={48} color={colors.text} onPress={prev} />
       <PlayPauseButton playing={isPlaying} onPress={togglePlay} size={66} />
       <IconButton
         label="⏭"
@@ -216,8 +225,11 @@ export function PlayerScreen({navigation}: Props) {
           正在播放
         </Text>
         {/* 返回主页：直接弹回导航栈根部，避免在栈里再压入一个 Tabs 造成返回键回退到歌词 */}
-        <Pressable onPress={() => navigation.popToTop()} hitSlop={8}>
-          <Text style={{color: colors.textDim, fontSize: fs(20)}}>⌂</Text>
+        <Pressable
+          onPress={() => navigation.popToTop()}
+          hitSlop={10}
+          style={styles.homeButton}>
+          <Text style={{color: colors.textDim, fontSize: fs(19)}}>⌂</Text>
         </Pressable>
       </View>
 
@@ -297,9 +309,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
     paddingTop: 6,
     paddingBottom: 4,
+  },
+  homeButton: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  modeButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   center: {
     flex: 1,

@@ -99,6 +99,10 @@ export interface SavedPlayback {
   positionMs: number;
   shuffle: boolean;
   repeat: RepeatMode;
+  /** 保存时是否处于播放状态：为 true 时重开 App 会自动续播 */
+  playing: boolean;
+  /** 上次播放来源（如「全部歌曲」「我的收藏」「歌单：开车」），用于恢复展示 */
+  contextLabel: string;
   updatedAt: number;
 }
 

@@ -70,11 +70,13 @@ export function QueueScreen({navigation}: Props) {
               index={index}
               active={currentSong?.id === item.id}
               playing={currentSong?.id === item.id}
-              onPress={() => playQueue(queue, index)}
+              onPress={() => playQueue(queue, index, '播放队列')}
               onMore={() => setSelected(item)}
             />
           )}
           contentContainerStyle={{paddingBottom: 24}}
+          showsVerticalScrollIndicator
+          persistentScrollbar
         />
       )}
 

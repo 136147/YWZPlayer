@@ -266,6 +266,7 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
                 song.putInt("year", cursor.getInt(yearIdx));
                 song.putString("ext", ext);
                 applyTags(new File(path), song);
+                fixFromFileName(path, song);
 
                 if (detectLyrics) {
                     File lrc = findSidecarLrc(path);
@@ -354,6 +355,54 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
             return null;
         }
         return text;
+    }
+
+    /**
+     * 标签缺失或乱码（如 MediaStore 把 GBK 标签显示成 ???）时，从「歌手-歌曲」文件名兜底：
+     * artist 取第一个 "-" 之前的部分，title 取之后的部分。
+     */
+    private static void fixFromFileName(String path, WritableMap song) {
+        String name = stripExtension(new File(path).getName()).trim();
+        if (name.isEmpty()) {
+            return;
+        }
+        String normalized = name.replace('－', '-').replace('—', '-').replace('_', '-').trim();
+        String title = song.getString("title");
+        String artist = song.getString("artist");
+        boolean badArtist = isBadText(artist) || "未知艺术家".equals(artist);
+        boolean titleFromFile = isBadText(title) || name.equals(title);
+        int sep = normalized.indexOf('-');
+        if (badArtist && sep > 0 && sep < normalized.length() - 1) {
+            String artistPart = normalized.substring(0, sep).trim();
+            if (!artistPart.isEmpty()) {
+                song.putString("artist", artistPart);
+            }
+        }
+        if (titleFromFile) {
+            String titlePart = sep > 0 && sep < normalized.length() - 1
+                ? normalized.substring(sep + 1).trim()
+                : name;
+            if (!titlePart.isEmpty()) {
+                song.putString("title", titlePart);
+            }
+        }
+    }
+
+    private static boolean isBadText(String value) {
+        if (value == null) {
+            return true;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return true;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c != '?' && c != '？' && c != '\uFFFD' && !Character.isWhitespace(c)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @ReactMethod

@@ -1,5 +1,6 @@
 import React, {useCallback, useState} from 'react';
 import {
+  FlatList,
   Linking,
   Pressable,
   StyleSheet,
@@ -11,17 +12,11 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useNavigation} from '@react-navigation/native';
 
 import type {TabParamList, RootStackParamList} from '../navigation/types';
-import type {Song} from '../types';
+import type {Song, SortMode} from '../types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
 import {useDoubleBackToExit} from '../utils/backHandling';
-import {
-  formatCount,
-  formatDateTime,
-  totalDurationMs,
-  formatDurationHuman,
-} from '../utils/format';
 import {
   EmptyState,
   PrimaryButton,
@@ -33,6 +28,12 @@ import {SongSectionList} from '../components/SongSectionList';
 import {ActionSheetModal, PlaylistPickerModal} from '../components/Modals';
 
 type Props = BottomTabScreenProps<TabParamList, 'Home'>;
+
+const SORT_LABELS: Record<SortMode, string> = {
+  title: '按标题',
+  artist: '按艺术家分组',
+  added: '按添加时间',
+};
 
 export function HomeScreen({navigation}: Props) {
   useDoubleBackToExit();
@@ -53,6 +54,7 @@ export function HomeScreen({navigation}: Props) {
     toggleFavorite,
     createPlaylist,
     addToPlaylist,
+    settings,
   } = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
@@ -63,7 +65,7 @@ export function HomeScreen({navigation}: Props) {
     (songId: string) => {
       const index = sortedSongs.findIndex(song => song.id === songId);
       if (index >= 0) {
-        playQueue(sortedSongs, index);
+        playQueue(sortedSongs, index, '全部歌曲');
       }
     },
     [playQueue, sortedSongs],
@@ -86,24 +88,6 @@ export function HomeScreen({navigation}: Props) {
         </Text>
         <Text style={{color: colors.textDim, fontSize: fs(11.5), marginTop: 1}}>
           本地纯净播放器 · 只播放你设备里的音乐
-        </Text>
-      </View>
-
-      <View style={[styles.statsCard, {backgroundColor: colors.surface, borderColor: colors.border}]}>
-        <Text style={{color: colors.text, fontSize: fs(13), fontWeight: '700'}} numberOfLines={1}>
-          {formatCount(songs.length)} 首歌曲
-          <Text style={{color: colors.textFaint, fontWeight: '500'}}>
-            {'  ·  '}总时长 {formatDurationHuman(totalDurationMs(songs))}
-            {'  ·  '}{formatCount(playlists.length)} 个歌单
-          </Text>
-        </Text>
-        <Text style={{color: colors.textFaint, fontSize: fs(9.5), marginTop: 4}} numberOfLines={1}>
-          {lastScan
-            ? `上次扫描：${formatDateTime(lastScan)}`
-            : '尚未扫描过本地曲库'}
-          {scanStats
-            ? ` · 跳过短音频 ${scanStats.skippedShort} 个 / 视频 ${scanStats.skippedVideo} 个`
-            : ''}
         </Text>
       </View>
 
@@ -167,7 +151,7 @@ export function HomeScreen({navigation}: Props) {
 
       <SectionHeader
         title={`全部歌曲${songs.length > 0 ? ` · ${songs.length}` : ''}`}
-        actionLabel={songs.length > 0 ? '按艺术家分组' : undefined}
+        actionLabel={songs.length > 0 ? SORT_LABELS[settings.sort] : undefined}
       />
     </View>
   );
@@ -190,22 +174,39 @@ export function HomeScreen({navigation}: Props) {
     );
   }
 
+  const grouped = settings.sort === 'artist';
+  const renderSongRow = (song: Song) => (
+    <SongRow
+      song={song}
+      active={currentSong?.id === song.id}
+      favorite={favoriteSet.has(song.id)}
+      onPress={() => onPlay(song.id)}
+      onToggleFavorite={() => toggleFavorite(song.id)}
+      onMore={() => setMoreSong(song)}
+    />
+  );
+
   return (
     <Screen>
-      <SongSectionList
-        songs={sortedSongs}
-        ListHeaderComponent={header}
-        renderItem={song => (
-          <SongRow
-            song={song}
-            active={currentSong?.id === song.id}
-            favorite={favoriteSet.has(song.id)}
-            onPress={() => onPlay(song.id)}
-            onToggleFavorite={() => toggleFavorite(song.id)}
-            onMore={() => setMoreSong(song)}
-          />
-        )}
-      />
+      {grouped ? (
+        <SongSectionList
+          songs={sortedSongs}
+          ListHeaderComponent={header}
+          renderItem={song => renderSongRow(song)}
+        />
+      ) : (
+        <FlatList
+          data={sortedSongs}
+          keyExtractor={item => item.id}
+          ListHeaderComponent={header}
+          renderItem={({item}) => renderSongRow(item)}
+          contentContainerStyle={{paddingBottom: 24}}
+          initialNumToRender={24}
+          windowSize={7}
+          showsVerticalScrollIndicator
+          persistentScrollbar
+        />
+      )}
       <ActionSheetModal
         visible={moreSong != null}
         title={moreSong?.title}
@@ -256,14 +257,6 @@ const styles = StyleSheet.create({
   hero: {
     paddingHorizontal: 20,
     paddingTop: 12,
-  },
-  statsCard: {
-    marginHorizontal: 20,
-    marginTop: 10,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
   },
   actions: {
     flexDirection: 'row',

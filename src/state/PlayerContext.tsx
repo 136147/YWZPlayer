@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {StyleSheet, View} from 'react-native';
+import {AppState, StyleSheet, View} from 'react-native';
 import Video, {
   type OnBufferData,
   type OnLoadData,
@@ -53,8 +53,8 @@ interface PlayerContextValue {
   sleepRemainingSec: number | null;
   buffering: boolean;
   errorMessage: string | null;
-  playQueue: (songs: Song[], startIndex: number) => void;
-  playSong: (song: Song, context?: Song[]) => void;
+  playQueue: (songs: Song[], startIndex: number, label?: string) => void;
+  playSong: (song: Song, context?: Song[], label?: string) => void;
   togglePlay: () => void;
   play: () => void;
   pause: () => void;
@@ -84,6 +84,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
   const [order, setOrder] = useState<number[]>([]);
   const [orderPos, setOrderPos] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [contextLabel, setContextLabel] = useState('');
   const [positionMs, setPositionMs] = useState(0);
   const [durationMs, setDurationMs] = useState(0);
   const [repeat, setRepeat] = useState<RepeatMode>('off');
@@ -127,7 +128,9 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       setDurationMs(restored[index].durationMs);
       pendingSeekRef.current = saved.positionMs;
       setPositionMs(saved.positionMs);
-      setIsPlaying(false);
+      setContextLabel(saved.contextLabel || '上次播放');
+      // 退出时正在播放的，重开直接续播；否则保持暂停等待用户点击
+      setIsPlaying(saved.playing === true);
     })().catch(error => {
       console.warn('[YWZPlayer] 恢复播放失败', error);
     });
@@ -145,14 +148,42 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
         positionMs,
         shuffle,
         repeat,
+        playing: isPlaying,
+        contextLabel,
         updatedAt: Date.now(),
       });
     }, 1200);
     return () => clearTimeout(timer);
-  }, [queue, order, orderPos, positionMs, shuffle, repeat]);
+  }, [queue, order, orderPos, positionMs, shuffle, repeat, isPlaying, contextLabel]);
+
+  // 退到后台/被系统回收前立即落盘（不等 1.2s 防抖，避免杀进程丢进度）
+  const persistNowRef = useRef<() => void>(() => {});
+  persistNowRef.current = () => {
+    if (!resumedRef.current || queue.length === 0) {
+      return;
+    }
+    savePlayback({
+      songIds: queue.map(song => song.id),
+      index: order.length > 0 ? order[orderPos] ?? 0 : 0,
+      positionMs,
+      shuffle,
+      repeat,
+      playing: isPlaying,
+      contextLabel,
+      updatedAt: Date.now(),
+    });
+  };
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'background' || state === 'inactive') {
+        persistNowRef.current();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
 
   const playQueue = useCallback(
-    (songs: Song[], startIndex: number) => {
+    (songs: Song[], startIndex: number, label?: string) => {
       if (songs.length === 0) {
         return;
       }
@@ -166,15 +197,16 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       setPositionMs(0);
       setDurationMs(songs[safeIndex].durationMs);
       setIsPlaying(true);
+      setContextLabel(label ?? '');
     },
     [shuffle],
   );
 
   const playSong = useCallback(
-    (song: Song, context?: Song[]) => {
+    (song: Song, context?: Song[], label?: string) => {
       const list = context && context.length > 0 ? context : [song];
       const index = Math.max(0, list.findIndex(item => item.id === song.id));
-      playQueue(list, index);
+      playQueue(list, index, label);
     },
     [playQueue],
   );
@@ -390,6 +422,8 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       positionMs: 0,
       shuffle,
       repeat,
+      playing: false,
+      contextLabel: '',
       updatedAt: Date.now(),
     });
   }, [repeat, shuffle]);

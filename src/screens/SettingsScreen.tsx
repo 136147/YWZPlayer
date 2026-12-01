@@ -239,8 +239,8 @@ export function SettingsScreen() {
 
         <SectionTitle title="播放" />
         <Row
-          label="启动时恢复上次播放"
-          hint="打开 App 后自动恢复上次的队列与进度（暂停状态）"
+          label="启动时继续上次播放"
+          hint="退出或被杀后记住队列、来源歌单与进度；退出时为播放状态则重开自动续播"
           right={
             <Switch
               value={settings.resumeLastPlayback}
@@ -322,6 +322,7 @@ export function SettingsScreen() {
         <SectionTitle title="排序与歌词" />
         <Row
           label="曲库默认排序"
+          hint="首页「全部歌曲」的顺序；选「艺术家」时按艺术家分组显示"
           right={
             <Segmented<SortMode>
               options={[

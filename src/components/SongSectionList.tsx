@@ -62,10 +62,10 @@ export function SongSectionList({
       }
       renderSectionHeader={({section}) => (
         <View style={[styles.header, {backgroundColor: colors.background}]}>
-          <Text style={{color: colors.textDim, fontSize: fs(12), fontWeight: '700'}}>
+          <Text style={{color: colors.textDim, fontSize: fs(11), fontWeight: '700'}}>
             {section.title}
           </Text>
-          <Text style={{color: colors.textFaint, fontSize: fs(11)}}>
+          <Text style={{color: colors.textFaint, fontSize: fs(10)}}>
             {section.data.length}
           </Text>
         </View>
@@ -73,6 +73,8 @@ export function SongSectionList({
       stickySectionHeadersEnabled={false}
       contentContainerStyle={[{paddingBottom: 24}, contentContainerStyle]}
       onEndReached={onEndReached}
+      showsVerticalScrollIndicator
+      persistentScrollbar
     />
   );
 }
@@ -87,7 +89,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 6,
+    paddingTop: 12,
+    paddingBottom: 4,
   },
 });

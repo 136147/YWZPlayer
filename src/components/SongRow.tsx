@@ -59,14 +59,14 @@ export function SongRow({
           numberOfLines={1}
           style={{
             color: active ? colors.accent : colors.text,
-            fontSize: fs(14),
+            fontSize: fs(13),
             fontWeight: active ? '700' : '500',
           }}>
           {song.title}
         </Text>
         <Text
           numberOfLines={1}
-          style={{color: colors.textDim, fontSize: fs(11), marginTop: 1}}>
+          style={{color: colors.textDim, fontSize: fs(10), marginTop: 1}}>
           {song.artist} · {song.album}
         </Text>
       </View>
@@ -81,7 +81,7 @@ export function SongRow({
           </Text>
         </View>
       ) : null}
-      <Text style={{color: colors.textFaint, fontSize: fs(11), marginRight: 4}}>
+      <Text style={{color: colors.textFaint, fontSize: fs(10), marginRight: 4}}>
         {formatDuration(song.durationMs)}
       </Text>
       {onToggleFavorite ? (
@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingVertical: 5,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   leading: {

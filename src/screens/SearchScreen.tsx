@@ -73,12 +73,14 @@ export function SearchScreen() {
               song={item}
               favorite={favoriteSet.has(item.id)}
               active={currentSong?.id === item.id}
-              onPress={() => playQueue(results, index)}
+              onPress={() => playQueue(results, index, `搜索「${query.trim()}」`)}
               onToggleFavorite={() => toggleFavorite(item.id)}
             />
           )}
           contentContainerStyle={{paddingBottom: 24}}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+          persistentScrollbar
         />
       )}
     </Screen>

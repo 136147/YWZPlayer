@@ -142,6 +142,113 @@ export function IconButton({
   );
 }
 
+/**
+ * 列表循环 / 单曲循环图标：两支反向箭头构成闭环，单曲循环在中间叠加圈「1」。
+ * 全部用 View 手绘，避免引入图标库；颜色跟随主题。
+ */
+export function RepeatIcon({
+  one,
+  size = 22,
+  color,
+}: {
+  one?: boolean;
+  size?: number;
+  color: string;
+}) {
+  const {ss} = useTheme();
+  const dim = ss(size);
+  const stroke = Math.max(1.4, dim * 0.075);
+  const head = dim * 0.17;
+  const inset = dim * 0.16;
+  const lineWidth = dim * 0.68;
+  const topY = dim * 0.24;
+  const bottomY = dim * 0.24;
+  const circle = dim * 0.44;
+  return (
+    <View style={{width: dim, height: dim}}>
+      {/* 上横线 + 右箭头 */}
+      <View
+        style={{
+          position: 'absolute',
+          left: inset,
+          top: topY,
+          width: lineWidth,
+          height: stroke,
+          borderRadius: stroke / 2,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: inset + lineWidth - head * 0.85,
+          top: topY + stroke / 2 - head / 2,
+          width: 0,
+          height: 0,
+          borderTopWidth: head / 2,
+          borderBottomWidth: head / 2,
+          borderLeftWidth: head,
+          borderTopColor: 'transparent',
+          borderBottomColor: 'transparent',
+          borderLeftColor: color,
+        }}
+      />
+      {/* 下横线 + 左箭头 */}
+      <View
+        style={{
+          position: 'absolute',
+          left: inset,
+          bottom: bottomY,
+          width: lineWidth,
+          height: stroke,
+          borderRadius: stroke / 2,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: inset - head * 0.15,
+          bottom: bottomY + stroke / 2 - head / 2,
+          width: 0,
+          height: 0,
+          borderTopWidth: head / 2,
+          borderBottomWidth: head / 2,
+          borderRightWidth: head,
+          borderTopColor: 'transparent',
+          borderBottomColor: 'transparent',
+          borderRightColor: color,
+        }}
+      />
+      {one ? (
+        <View
+          style={{
+            position: 'absolute',
+            left: (dim - circle) / 2,
+            top: (dim - circle) / 2,
+            width: circle,
+            height: circle,
+            borderRadius: circle / 2,
+            borderWidth: Math.max(1.1, stroke),
+            borderColor: color,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          <Text
+            style={{
+              color,
+              fontSize: circle * 0.6,
+              lineHeight: circle * 0.72,
+              fontWeight: '800',
+            }}>
+            1
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function PlayPauseButton({
   playing,
   onPress,

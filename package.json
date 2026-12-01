@@ -1,6 +1,6 @@
 {
   "name": "YWZPlayer",
-  "version": "1.0.3",
+  "version": "1.0.7",
   "private": true,
   "scripts": {
     "android": "react-native run-android",

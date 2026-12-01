@@ -241,6 +241,8 @@ export async function loadPlayback(): Promise<SavedPlayback | null> {
     positionMs: Number.isFinite(raw.positionMs) ? Math.max(0, raw.positionMs) : 0,
     shuffle: !!raw.shuffle,
     repeat: raw.repeat === 'all' || raw.repeat === 'one' ? raw.repeat : 'off',
+    playing: raw.playing === true,
+    contextLabel: typeof raw.contextLabel === 'string' ? raw.contextLabel : '',
     updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now(),
   };
 }
