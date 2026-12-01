@@ -7,6 +7,7 @@ import type {RootStackParamList} from '../navigation/types';
 import {usePlayer} from '../state/PlayerContext';
 import {useLibrary} from '../state/LibraryContext';
 import {useTheme} from '../theme/theme';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {PLAY_MODE_LABELS} from '../utils/queue';
 import {formatCountdown, formatDurationHuman} from '../utils/format';
 import {
@@ -23,9 +24,11 @@ import {
 import heartFilledIcon from '../assets/icons/heart_filled.png';
 import heartOutlineIcon from '../assets/icons/heart_outline.png';
 import lyricsIcon from '../assets/icons/lyrics.png';
+import playlistAddIcon from '../assets/icons/playlist_add.png';
 import queueMusicIcon from '../assets/icons/queue_music.png';
 import sleepIcon from '../assets/icons/sleep.png';
 import {SeekBar} from '../components/SeekBar';
+import {PlaylistPickerModal} from '../components/Modals';
 import {SleepTimerModal} from '../components/SleepTimerModal';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
@@ -34,6 +37,7 @@ const PLAY_MODE_CYCLE: PlayMode[] = ['order', 'loop', 'one', 'shuffle'];
 
 export function PlayerScreen({navigation}: Props) {
   const {colors, fs, ss, isLandscape, width, height} = useTheme();
+  const insets = useSafeAreaInsets();
   const {
     currentSong,
     isPlaying,
@@ -54,8 +58,10 @@ export function PlayerScreen({navigation}: Props) {
     setStopAfterTrack,
     clearSleepTimer,
   } = usePlayer();
-  const {favoriteSet, toggleFavorite, settings} = useLibrary();
+  const {favoriteSet, toggleFavorite, settings, playlists, addToPlaylist, createPlaylist} =
+    useLibrary();
   const [sleepSheet, setSleepSheet] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const largeCover = useMemo(() => {
     if (isLandscape) {
@@ -262,16 +268,26 @@ export function PlayerScreen({navigation}: Props) {
           正在播放
         </Text>
         {/* 返回主页：直接弹回导航栈根部，避免在栈里再压入一个 Tabs 造成返回键回退到歌词 */}
-        <Pressable
-          onPress={() => navigation.popToTop()}
-          hitSlop={10}
-          style={styles.homeButton}>
-          <Text style={{color: colors.textDim, fontSize: fs(19)}}>⌂</Text>
-        </Pressable>
+        <View style={{flexDirection: 'row', alignItems: 'center'}}>
+          <Pressable
+            onPress={() => setPickerOpen(true)}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="添加到歌单"
+            style={styles.homeButton}>
+            <IconImage source={playlistAddIcon} size={22} color={colors.textDim} />
+          </Pressable>
+          <Pressable
+            onPress={() => navigation.popToTop()}
+            hitSlop={10}
+            style={styles.homeButton}>
+            <Text style={{color: colors.textDim, fontSize: fs(19)}}>⌂</Text>
+          </Pressable>
+        </View>
       </View>
 
       {isLandscape ? (
-        <View style={styles.landscapeBody}>
+        <View style={[styles.landscapeBody, {paddingBottom: 12 + insets.bottom}]}>
           <View style={styles.landscapeLeft}>
             <Cover uri={currentSong.albumArtUri} size={largeCover} />
           </View>
@@ -294,7 +310,7 @@ export function PlayerScreen({navigation}: Props) {
           </View>
         </View>
       ) : (
-        <View style={styles.portraitBody}>
+        <View style={[styles.portraitBody, {paddingBottom: 10 + insets.bottom}]}>
           <Cover uri={currentSong.albumArtUri} size={largeCover} />
           <View style={styles.portraitInfo}>{infoBlock}</View>
           {seekBlock}
@@ -311,6 +327,24 @@ export function PlayerScreen({navigation}: Props) {
           {secondary}
         </View>
       )}
+
+      <PlaylistPickerModal
+        visible={pickerOpen}
+        playlists={playlists}
+        songTitle={currentSong.title}
+        onPick={playlistId => {
+          addToPlaylist(playlistId, [currentSong.id]);
+          setPickerOpen(false);
+          ToastAndroid.show('已添加到歌单', ToastAndroid.SHORT);
+        }}
+        onCreateAndAdd={name => {
+          const created = createPlaylist(name);
+          addToPlaylist(created.id, [currentSong.id]);
+          setPickerOpen(false);
+          ToastAndroid.show(`已添加到「${created.name}」`, ToastAndroid.SHORT);
+        }}
+        onClose={() => setPickerOpen(false)}
+      />
 
       <SleepTimerModal
         visible={sleepSheet}

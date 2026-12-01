@@ -6,6 +6,7 @@ import type {Playlist} from '../types';
 import type {RootStackParamList} from '../navigation/types';
 import {useLibrary} from '../state/LibraryContext';
 import {useTheme} from '../theme/theme';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {formatCount} from '../utils/format';
 import {EmptyState, Screen} from '../components/Common';
 import {ActionSheetModal, NamePromptModal} from '../components/Modals';
@@ -20,6 +21,7 @@ export function PlaylistsScreen({navigation}: any) {
     deletePlaylist,
   } = useLibrary();
   const {colors, fs} = useTheme();
+  const insets = useSafeAreaInsets();
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<Playlist | null>(null);
   const [selected, setSelected] = useState<Playlist | null>(null);
@@ -54,7 +56,7 @@ export function PlaylistsScreen({navigation}: any) {
         <FlatList
           data={playlists}
           keyExtractor={item => item.id}
-          contentContainerStyle={{paddingBottom: 24, paddingTop: 6}}
+          contentContainerStyle={{paddingBottom: 24 + insets.bottom, paddingTop: 6}}
           renderItem={({item}) => (
             <Pressable
               onPress={() =>

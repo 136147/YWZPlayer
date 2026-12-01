@@ -14,7 +14,7 @@ import {
   createBottomTabNavigator,
   type BottomTabBarProps,
 } from '@react-navigation/bottom-tabs';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import type {RootStackParamList, TabParamList} from './navigation/types';
 import {LibraryProvider, useLibrary} from './state/LibraryContext';
@@ -33,6 +33,7 @@ import {PlaylistDetailScreen} from './screens/PlaylistDetailScreen';
 import {FavoritesScreen} from './screens/FavoritesScreen';
 import {QueueScreen} from './screens/QueueScreen';
 import {LyricsScreen} from './screens/LyricsScreen';
+import {FoldersScreen} from './screens/FoldersScreen';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
@@ -53,8 +54,12 @@ const TAB_LABELS: Record<keyof TabParamList, string> = {
 
 function AppTabBar(props: BottomTabBarProps) {
   const {colors} = useTheme();
+  // 底部系统手势条 / 三键导航栏区域：用 insets.bottom 主动让位，
+  // 避免各厂商手势条宽度不一致把首页 Tab 标签、迷你播放器压住或裁切
+  const insets = useSafeAreaInsets();
   return (
-    <View style={{backgroundColor: colors.surface}}>
+    <View
+      style={{backgroundColor: colors.surface, paddingBottom: insets.bottom}}>
       <MiniPlayer />
       <BottomTabBar {...props} />
     </View>
@@ -155,6 +160,7 @@ function RootNavigator() {
             />
             <RootStack.Screen name="Favorites" component={FavoritesScreen} />
             <RootStack.Screen name="Lyrics" component={LyricsScreen} />
+            <RootStack.Screen name="Folders" component={FoldersScreen} />
           </RootStack.Navigator>
         </NavigationContainer>
         <LaunchJump />

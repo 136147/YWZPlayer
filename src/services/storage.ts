@@ -7,6 +7,7 @@ import type {
   Song,
   ThemeName,
 } from '../types';
+import type {LibraryDir} from '../utils/libraryFilter';
 
 export const STORAGE_KEYS = {
   songs: 'ywzplayer:songs:v1',
@@ -15,6 +16,7 @@ export const STORAGE_KEYS = {
   settings: 'ywzplayer:settings:v1',
   playback: 'ywzplayer:playback:v1',
   lastScan: 'ywzplayer:lastScan:v1',
+  dirs: 'ywzplayer:dirs:v1',
 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +26,9 @@ export const DEFAULT_SETTINGS: Settings = {
   sort: 'title',
   autoPauseOnSleep: true,
   theme: 'graphite',
+  excludeRecordings: true,
+  excludedDirs: [],
+  includedDirs: [],
 };
 
 const THEME_VALUES: readonly ThemeName[] = ['graphite', 'ink', 'aurora', 'paper'];
@@ -93,7 +98,37 @@ export function sanitizeSettings(raw: unknown): Settings {
         ? input.autoPauseOnSleep
         : DEFAULT_SETTINGS.autoPauseOnSleep,
     theme,
+    excludeRecordings:
+      typeof input.excludeRecordings === 'boolean'
+        ? input.excludeRecordings
+        : DEFAULT_SETTINGS.excludeRecordings,
+    excludedDirs: normalizeDirs(input.excludedDirs),
+    includedDirs: normalizeDirs(input.includedDirs),
   };
+}
+
+/** 目录路径数组：去空、去重、最多 200 条 */
+export function normalizeDirs(input: unknown): string[] {
+  if (!Array.isArray(input)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of input) {
+    if (typeof item !== 'string') {
+      continue;
+    }
+    const trimmed = item.trim().replace(/\/+$/, '');
+    if (!trimmed || seen.has(trimmed)) {
+      continue;
+    }
+    seen.add(trimmed);
+    result.push(trimmed);
+    if (result.length >= 200) {
+      break;
+    }
+  }
+  return result;
 }
 
 export function createPlaylistRecord(
@@ -156,24 +191,64 @@ export function renamePlaylistRecord(
   return {...playlist, name: trimmed, updatedAt: now};
 }
 
+/**
+ * 排序用中文 Collator：复用同一个实例，比每次调 string.localeCompare 快一个量级。
+ * Hermes 在部分机型上不带完整 Intl，构造失败时回退到 localeCompare。
+ */
+let sortCollator: Intl.Collator | null | undefined;
+
+function getSortCollator(): Intl.Collator | null {
+  if (sortCollator === undefined) {
+    try {
+      sortCollator = new Intl.Collator('zh-Hans-CN', {
+        usage: 'sort',
+        sensitivity: 'variant',
+      });
+    } catch {
+      sortCollator = null;
+    }
+  }
+  return sortCollator;
+}
+
+function compareText(collator: Intl.Collator | null, a: string, b: string): number {
+  if (collator) {
+    return collator.compare(a, b);
+  }
+  return a.localeCompare(b, 'zh-Hans-CN');
+}
+
+/**
+ * 曲库排序。先把参与比较的字段取出来（decorate-sort-undecorate），
+ * 避免排序过程中反复读对象属性 + 反复创建临时字符串。
+ */
 export function sortSongs(songs: ReadonlyArray<Song>, sort: Settings['sort']): Song[] {
-  const list = [...songs];
-  if (sort === 'artist') {
-    list.sort(
-      (a, b) =>
-        a.artist.localeCompare(b.artist, 'zh-Hans-CN') ||
-        a.album.localeCompare(b.album, 'zh-Hans-CN') ||
-        a.track - b.track ||
-        a.title.localeCompare(b.title, 'zh-Hans-CN'),
-    );
-    return list;
-  }
   if (sort === 'added') {
-    list.sort((a, b) => b.addedAt - a.addedAt);
-    return list;
+    return [...songs].sort((a, b) => b.addedAt - a.addedAt);
   }
-  list.sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN'));
-  return list;
+  const collator = getSortCollator();
+  if (sort === 'artist') {
+    return songs
+      .map(song => ({
+        song,
+        artist: song.artist,
+        album: song.album,
+        track: song.track,
+        title: song.title,
+      }))
+      .sort(
+        (a, b) =>
+          compareText(collator, a.artist, b.artist) ||
+          compareText(collator, a.album, b.album) ||
+          a.track - b.track ||
+          compareText(collator, a.title, b.title),
+      )
+      .map(item => item.song);
+  }
+  return songs
+    .map(song => ({song, title: song.title}))
+    .sort((a, b) => compareText(collator, a.title, b.title))
+    .map(item => item.song);
 }
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
@@ -202,15 +277,53 @@ export interface PersistedLibrary {
   favorites: string[];
   settings: Settings;
   lastScan: number | null;
+  dirs: LibraryDir[];
+}
+
+export function sanitizeDirs(input: unknown): LibraryDir[] {
+  if (!Array.isArray(input)) {
+    return [];
+  }
+  const result: LibraryDir[] = [];
+  const seen = new Set<string>();
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') {
+      continue;
+    }
+    const item = raw as Record<string, unknown>;
+    const path = typeof item.path === 'string' ? item.path.trim() : '';
+    if (!path || seen.has(path)) {
+      continue;
+    }
+    seen.add(path);
+    result.push({
+      path,
+      name:
+        typeof item.name === 'string' && item.name
+          ? item.name
+          : path.slice(path.lastIndexOf('/') + 1),
+      count:
+        typeof item.count === 'number' && Number.isFinite(item.count)
+          ? Math.max(0, Math.round(item.count))
+          : 0,
+      suspectedRecording: item.suspectedRecording === true,
+      enabled: item.enabled !== false,
+    });
+    if (result.length >= 400) {
+      break;
+    }
+  }
+  return result;
 }
 
 export async function loadLibrary(): Promise<PersistedLibrary> {
-  const [songs, playlists, favorites, settings, lastScan] = await Promise.all([
+  const [songs, playlists, favorites, settings, lastScan, dirs] = await Promise.all([
     readJson<Song[]>(STORAGE_KEYS.songs, []),
     readJson<Playlist[]>(STORAGE_KEYS.playlists, []),
     readJson<string[]>(STORAGE_KEYS.favorites, []),
     readJson<Settings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
     readJson<number | null>(STORAGE_KEYS.lastScan, null),
+    readJson<LibraryDir[]>(STORAGE_KEYS.dirs, []),
   ]);
   return {
     songs: Array.isArray(songs) ? songs : [],
@@ -218,6 +331,7 @@ export async function loadLibrary(): Promise<PersistedLibrary> {
     favorites: normalizeSongIds(favorites),
     settings: sanitizeSettings(settings),
     lastScan: typeof lastScan === 'number' ? lastScan : null,
+    dirs: sanitizeDirs(dirs),
   };
 }
 
@@ -229,6 +343,7 @@ export const saveFavorites = (ids: string[]) =>
 export const saveSettings = (settings: Settings) =>
   writeJson(STORAGE_KEYS.settings, settings);
 export const saveLastScan = (ts: number) => writeJson(STORAGE_KEYS.lastScan, ts);
+export const saveDirs = (dirs: LibraryDir[]) => writeJson(STORAGE_KEYS.dirs, dirs);
 
 export async function loadPlayback(): Promise<SavedPlayback | null> {
   const raw = await readJson<SavedPlayback | null>(STORAGE_KEYS.playback, null);

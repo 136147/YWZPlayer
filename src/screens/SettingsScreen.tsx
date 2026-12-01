@@ -8,13 +8,16 @@ import {
   Text,
   View,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {THEMES, THEME_META, useTheme} from '../theme/theme';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {getAppInfo, getPermissionStatus} from '../services/scanner';
 import type {AppInfo, OrientationMode, SortMode} from '../types';
+import type {RootStackParamList} from '../navigation/types';
 import {formatDateTime} from '../utils/format';
 import {Screen} from '../components/Common';
 
@@ -138,10 +141,13 @@ export function SettingsScreen() {
     scanning,
     scanLibrary,
     openAllFilesSettings,
+    dirs,
   } = useLibrary();
   const {queue, clearPlayback} = usePlayer();
   const {colors, fs} = useTheme();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [allFiles, setAllFiles] = useState(false);
+  const insets = useSafeAreaInsets();
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
 
   useFocusEffect(
@@ -169,7 +175,7 @@ export function SettingsScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{paddingBottom: 40}}>
+      <ScrollView contentContainerStyle={{paddingBottom: 40 + insets.bottom}}>
         <View style={{paddingHorizontal: 20, paddingTop: 22}}>
           <Text style={{color: colors.text, fontSize: fs(24), fontWeight: '900'}}>
             设置
@@ -233,6 +239,17 @@ export function SettingsScreen() {
               </Text>
             </Pressable>
           }
+        />
+
+        <Row
+          label="文件夹管理"
+          hint={
+            dirs.length
+              ? `扫描到 ${dirs.length} 个文件夹 · 收录 ${dirs.filter(dir => dir.enabled).length} 个；可手动增删文件夹、排除录音目录`
+              : '手动选择哪些文件夹的歌曲进曲库，并可排除通话录音等目录'
+          }
+          onPress={() => navigation.navigate('Folders')}
+          right={<Text style={{color: colors.textFaint, fontSize: fs(18)}}>›</Text>}
         />
 
         <SectionTitle title="播放" />

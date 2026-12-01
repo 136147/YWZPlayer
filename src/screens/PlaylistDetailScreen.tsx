@@ -7,6 +7,7 @@ import type {RootStackParamList} from '../navigation/types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {formatCount, totalDurationMs, formatDurationHuman} from '../utils/format';
 import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
@@ -30,6 +31,7 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
   } = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
+  const insets = useSafeAreaInsets();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [selected, setSelected] = useState<Song | null>(null);
 
@@ -107,7 +109,7 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
                 onMore={() => setSelected(item)}
               />
             )}
-            contentContainerStyle={{paddingBottom: 24}}
+            contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}

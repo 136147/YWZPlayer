@@ -6,6 +6,7 @@ export type RootStackParamList = {
   Queue: undefined;
   Lyrics: undefined;
   AllSongs: undefined;
+  Folders: undefined;
 };
 
 export type TabParamList = {

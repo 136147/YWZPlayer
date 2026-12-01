@@ -24,6 +24,7 @@ import {
   removeSongFromPlaylistRecord,
   renamePlaylistRecord,
   sanitizeSettings,
+  saveDirs,
   saveFavorites,
   saveLastScan,
   savePlaylists,
@@ -31,6 +32,11 @@ import {
   saveSongs,
   sortSongs,
 } from '../services/storage';
+import {
+  collectDirs,
+  filterScannedSongs,
+  type LibraryDir,
+} from '../utils/libraryFilter';
 import {
   applyOrientation,
   getPermissionStatus,
@@ -54,11 +60,15 @@ interface LibraryContextValue {
   songById: ReadonlyMap<string, Song>;
   favoriteSongs: Song[];
   sortedSongs: Song[];
+  /** 扫描到的所有文件夹（含被排除的），供「文件夹管理」使用 */
+  dirs: LibraryDir[];
   scanLibrary: () => Promise<void>;
   refreshPermission: () => Promise<boolean>;
   requestPermission: () => Promise<boolean>;
   openAllFilesSettings: () => Promise<boolean>;
   toggleFavorite: (songId: string) => void;
+  /** 打开 / 关闭某个文件夹的收录（false = 该目录歌曲不进曲库） */
+  setDirEnabled: (path: string, enabled: boolean) => void;
   createPlaylist: (name: string) => Playlist;
   renamePlaylist: (playlistId: string, name: string) => void;
   deletePlaylist: (playlistId: string) => void;
@@ -69,10 +79,6 @@ interface LibraryContextValue {
 }
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
-
-function sortWithSettings(songs: Song[], settings: Settings): Song[] {
-  return sortSongs(songs, settings.sort);
-}
 
 export function LibraryProvider({children}: {children: React.ReactNode}) {
   const [hydrated, setHydrated] = useState(false);
@@ -85,8 +91,14 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [audioPermission, setAudioPermission] = useState(false);
+  const [dirs, setDirs] = useState<LibraryDir[]>([]);
 
   const hydratedRef = useRef(false);
+  /** 最近一次扫描的原始结果（未过滤），用于文件夹开关后即时重算，无需重新扫盘 */
+  const rawSongsRef = useRef<Song[] | null>(null);
+  /** 设置的最新快照：给不随设置变化而重建的 useCallback/effect 读用（避免切主题时重排/重过滤） */
+  const settingsRef = useRef<Settings>(settings);
+  settingsRef.current = settings;
 
   // 首次启动：读取本地曲库/歌单/收藏/设置
   useEffect(() => {
@@ -101,6 +113,7 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       setFavorites(persisted.favorites);
       setSettings(persisted.settings);
       setLastScan(persisted.lastScan);
+      setDirs(persisted.dirs);
       hydratedRef.current = true;
       setHydrated(true);
       const permission = await getPermissionStatus();
@@ -117,14 +130,22 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
     };
   }, []);
 
-  // 设置变化：落盘 + 应用屏幕方向
+  // 设置变化：落盘（任何一项都存）
   useEffect(() => {
     if (!hydratedRef.current) {
       return;
     }
     saveSettings(settings);
-    applyOrientation(settings.orientation);
   }, [settings]);
+
+  // 屏幕方向只在方向项变化时下发：避免切主题/排序时也去调系统 setRequestedOrientation
+  // （部分机型会触发配置变更，表现为界面卡住十几秒）
+  useEffect(() => {
+    if (!hydratedRef.current) {
+      return;
+    }
+    applyOrientation(settings.orientation);
+  }, [settings.orientation]);
 
   // 曲库 / 歌单 / 收藏 落盘
   useEffect(() => {
@@ -142,6 +163,11 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       saveFavorites(favorites);
     }
   }, [favorites]);
+  useEffect(() => {
+    if (hydratedRef.current) {
+      saveDirs(dirs);
+    }
+  }, [dirs]);
 
   const refreshPermission = useCallback(async () => {
     const permission = await getPermissionStatus();
@@ -180,9 +206,14 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       }
       const result = await scanLocalAudio();
       const now = Date.now();
+      const latest = settingsRef.current;
+      // 原始结果留存：文件夹开关 / 「自动排除录音」切换时即时重算，不必重新扫盘
+      rawSongsRef.current = result.songs;
+      const scannedDirs = collectDirs(result.songs, latest);
+      setDirs(scannedDirs);
       setSongs(previous => {
         const oldMap = new Map(previous.map(song => [song.id, song]));
-        return result.songs.map(song => {
+        return filterScannedSongs(result.songs, latest).map(song => {
           const old = oldMap.get(song.id);
           return old && old.addedAt ? {...song, addedAt: old.addedAt} : song;
         });
@@ -206,6 +237,46 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
         ? previous.filter(id => id !== songId)
         : [songId, ...previous],
     );
+  }, []);
+
+  // 「自动排除录音」或文件夹开关变化：用上次扫描的原始结果即时重算曲库。
+  // 依赖只列这三项——切主题等其它设置不会再触发重过滤（否则会连带重排整张曲库，表现为卡十几秒）。
+  useEffect(() => {
+    const raw = rawSongsRef.current;
+    if (!raw || !hydratedRef.current) {
+      return;
+    }
+    const current = settingsRef.current;
+    setSongs(previous => {
+      const next = filterScannedSongs(raw, current);
+      if (next.length === previous.length) {
+        let same = true;
+        for (let i = 0; i < next.length; i++) {
+          if (next[i].id !== previous[i].id) {
+            same = false;
+            break;
+          }
+        }
+        if (same) {
+          return previous;
+        }
+      }
+      return next;
+    });
+    setDirs(collectDirs(raw, current));
+  }, [settings.excludeRecordings, settings.excludedDirs, settings.includedDirs]);
+
+  const setDirEnabled = useCallback((path: string, enabled: boolean) => {
+    const normalized = path.replace(/\/+$/, '');
+    setSettings(previous => {
+      const excludedDirs = enabled
+        ? previous.excludedDirs.filter(dir => dir !== normalized)
+        : [...previous.excludedDirs.filter(dir => dir !== normalized), normalized];
+      const includedDirs = enabled
+        ? [...previous.includedDirs.filter(dir => dir !== normalized), normalized]
+        : previous.includedDirs.filter(dir => dir !== normalized);
+      return sanitizeSettings({...previous, excludedDirs, includedDirs});
+    });
   }, []);
 
   const createPlaylist = useCallback(
@@ -272,9 +343,10 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
         .filter((song): song is Song => !!song),
     [favorites, songById],
   );
+  // 只依赖排序方式：切主题/切其它设置时不再重排整个曲库（大会次曲库上这是卡顿主因）
   const sortedSongs = useMemo(
-    () => sortWithSettings(songs, settings),
-    [songs, settings],
+    () => sortSongs(songs, settings.sort),
+    [songs, settings.sort],
   );
 
   const songsOfPlaylist = useCallback(
@@ -306,11 +378,13 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       songById,
       favoriteSongs,
       sortedSongs,
+      dirs,
       scanLibrary,
       refreshPermission,
       requestPermission,
       openAllFilesSettings,
       toggleFavorite,
+      setDirEnabled,
       createPlaylist,
       renamePlaylist,
       deletePlaylist,
@@ -334,11 +408,13 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       songById,
       favoriteSongs,
       sortedSongs,
+      dirs,
       scanLibrary,
       refreshPermission,
       requestPermission,
       openAllFilesSettings,
       toggleFavorite,
+      setDirEnabled,
       createPlaylist,
       renamePlaylist,
       deletePlaylist,

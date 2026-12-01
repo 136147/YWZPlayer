@@ -6,6 +6,7 @@ import type {Song} from '../types';
 import type {RootStackParamList} from '../navigation/types';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
@@ -26,6 +27,7 @@ export function QueueScreen({navigation}: Props) {
     clearPlayback,
   } = usePlayer();
   const {colors, fs} = useTheme();
+  const insets = useSafeAreaInsets();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [selected, setSelected] = useState<Song | null>(null);
   const listRef = useRef<FlatList<Song>>(null);
@@ -87,7 +89,7 @@ export function QueueScreen({navigation}: Props) {
                 onMore={() => setSelected(item)}
               />
             )}
-            contentContainerStyle={{paddingBottom: 24}}
+            contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}

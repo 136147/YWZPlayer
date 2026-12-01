@@ -13,6 +13,7 @@ import type {RootStackParamList} from '../navigation/types';
 import {usePlayer} from '../state/PlayerContext';
 import {useLibrary} from '../state/LibraryContext';
 import {useTheme} from '../theme/theme';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useSongLyrics} from '../components/LyricsView';
 import {findActiveLyricIndex} from '../utils/lrc';
 import {formatDuration} from '../utils/format';
@@ -27,6 +28,7 @@ interface RowLayout {
 
 export function LyricsScreen({navigation}: Props) {
   const {colors, fs, ss} = useTheme();
+  const insets = useSafeAreaInsets();
   const {currentSong, positionMs, isPlaying, seekTo, togglePlay} = usePlayer();
   const {settings} = useLibrary();
   const {lines, encoding, loading} = useSongLyrics(
@@ -204,7 +206,7 @@ export function LyricsScreen({navigation}: Props) {
           color: colors.textFaint,
           fontSize: fs(10),
           textAlign: 'center',
-          paddingBottom: 10,
+          paddingBottom: 10 + insets.bottom,
         }}>
         点击任意歌词可跳转播放{encoding ? ` · ${encoding}` : ''}
       </Text>

@@ -17,6 +17,7 @@ import type {Song, SortMode} from '../types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   EmptyState,
   PrimaryButton,
@@ -63,6 +64,7 @@ export function HomeScreen({navigation}: Props) {
   } = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
+  const insets = useSafeAreaInsets();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const listRef = useRef<FlatList<Song>>(null);
   // 首页是 tab：从播放页返回、或从别的 tab 切回来时都要定位到正在播放的歌
@@ -227,7 +229,7 @@ export function HomeScreen({navigation}: Props) {
             data={sortedSongs}
             keyExtractor={item => item.id}
             renderItem={({item}) => renderSongRow(item)}
-            contentContainerStyle={{paddingBottom: 24}}
+            contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
             initialNumToRender={24}
             windowSize={7}
             showsVerticalScrollIndicator={false}

@@ -91,6 +91,12 @@ export interface Settings {
   autoPauseOnSleep: boolean;
   /** 界面主题 */
   theme: ThemeName;
+  /** 自动排除手机录音 / 通话录音（按目录与文件名启发式，默认开启） */
+  excludeRecordings: boolean;
+  /** 用户在「文件夹管理」里手动排除的目录 */
+  excludedDirs: string[];
+  /** 用户在「文件夹管理」里手动重新收录的目录（覆盖录音启发式） */
+  includedDirs: string[];
 }
 
 export interface SavedPlayback {

@@ -7,6 +7,7 @@ import type {RootStackParamList} from '../navigation/types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EmptyState, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
@@ -17,6 +18,7 @@ export function SearchScreen() {
   const {sortedSongs, favoriteSet, toggleFavorite} = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
+  const insets = useSafeAreaInsets();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [query, setQuery] = useState('');
 
@@ -86,7 +88,7 @@ export function SearchScreen() {
                 onToggleFavorite={() => toggleFavorite(item.id)}
               />
             )}
-            contentContainerStyle={{paddingBottom: 24}}
+            contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
