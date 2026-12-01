@@ -7,7 +7,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import {useTheme} from '../theme/theme';
+import {isLightTheme, useTheme} from '../theme/theme';
 import {formatDuration} from '../utils/format';
 
 interface SeekBarProps {
@@ -25,7 +25,9 @@ export function SeekBar({
   dark,
   showTime = true,
 }: SeekBarProps) {
-  const {colors, fs} = useTheme();
+  const {colors, fs, theme} = useTheme();
+  // 浅色主题（暖白）下不要用半透明白字/白轨道，改用主题色保证对比度
+  const onDark = !!dark && !isLightTheme(theme);
   const widthRef = useRef(1);
   const [dragMs, setDragMs] = React.useState<number | null>(null);
   const dragRef = useRef<number | null>(null);
@@ -71,7 +73,7 @@ export function SeekBar({
   const ratio =
     durationMs > 0 ? Math.min(1, Math.max(0, effectivePosition / durationMs)) : 0;
 
-  const timeColor = dark ? 'rgba(255,255,255,0.82)' : colors.textDim;
+  const timeColor = onDark ? 'rgba(255,255,255,0.82)' : colors.textDim;
 
   return (
     <View style={styles.container}>
@@ -84,7 +86,7 @@ export function SeekBar({
         <View
           style={[
             styles.track,
-            {backgroundColor: dark ? 'rgba(255,255,255,0.26)' : colors.border},
+            {backgroundColor: onDark ? 'rgba(255,255,255,0.26)' : colors.border},
           ]}>
           <View
             style={[
@@ -97,7 +99,7 @@ export function SeekBar({
           style={[
             styles.thumb,
             {left: `${ratio * 100}%`, backgroundColor: colors.accent},
-            dark && styles.thumbDark,
+            onDark && styles.thumbDark,
           ]}
         />
       </View>
