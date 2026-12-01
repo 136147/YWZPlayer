@@ -94,7 +94,13 @@ export function SongRow({
               styles.lyricBadge,
               {borderColor: colors.accentDim, backgroundColor: colors.accentDim},
             ]}>
-            <Text style={{color: colors.accent, fontSize: fs(8), fontWeight: '700'}}>
+            <Text
+              style={{
+                color: colors.accent,
+                fontSize: fs(8),
+                fontWeight: '700',
+                textAlign: 'center',
+              }}>
               词
             </Text>
           </View>
@@ -108,6 +114,9 @@ export function SongRow({
           width: fs(31),
           textAlign: 'right',
           marginRight: 4,
+          // 数字等宽：否则「1」比「0」窄，时长右对齐后左边界每行不齐，
+          // 看起来像「词」列跟着左右漂（v1.1.22）。
+          fontVariant: ['tabular-nums'],
         }}>
         {formatDuration(song.durationMs)}
       </Text>
@@ -156,7 +165,10 @@ const styles = StyleSheet.create({
   lyricBadge: {
     borderRadius: 4,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 3,
+    // 定宽 + 文字居中：徽标宽度不再取决于字体度量，各行「词」列不可能错位
+    width: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 0,
   },
   action: {

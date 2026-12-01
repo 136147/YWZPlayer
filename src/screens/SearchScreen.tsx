@@ -1,4 +1,4 @@
-import React, {useMemo, useRef, useState} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, TextInput, View} from 'react-native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useNavigation} from '@react-navigation/native';
@@ -52,8 +52,15 @@ export function SearchScreen() {
     );
   }, [query, sortedSongs]);
 
-  // 和首页一致：进入/返回搜索页时定位到正在播放的歌
-  useAutoScrollToCurrent(listRef, results, currentSong?.id);
+  // 和首页一致：进入/返回搜索页时定位到正在播放的歌。
+  // 搜索结果每变一次都先隐藏列表、定位好再显示（用户：搜索完等一下、别闪跳）。
+  const [revealedFor, setRevealedFor] = useState<string | null>(null);
+  const revealResults = useCallback(() => setRevealedFor(query), [query]);
+  useAutoScrollToCurrent(listRef, results, currentSong?.id, 0.4, {
+    onPositioned: revealResults,
+    resetKey: query,
+  });
+  const resultsRevealed = revealedFor === query;
 
   return (
     <Screen>
@@ -92,7 +99,7 @@ export function SearchScreen() {
           }
         />
       ) : (
-        <View style={{flex: 1}}>
+        <View style={{flex: 1, opacity: resultsRevealed ? 1 : 0}}>
           <FlatList
             ref={listRef}
             data={results}

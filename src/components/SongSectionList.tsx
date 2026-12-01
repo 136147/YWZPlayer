@@ -1,6 +1,5 @@
-import React, {useEffect, useMemo, useRef} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {SectionList, StyleSheet, Text, View} from 'react-native';
-import {useIsFocused} from '@react-navigation/native';
 
 import type {Song} from '../types';
 import {useTheme} from '../theme/theme';
@@ -57,12 +56,17 @@ export function SongSectionList({
   // 分组结果放进 ref：songs 常常每帧都是新数组，进 deps 会让 focus 定位反复重跑
   const groupedRef = useRef(grouped);
   groupedRef.current = grouped;
-  // 同一首歌只定位一次；切页时不重复滚动（用户反馈"闪动跳转"）
+  // 同一首歌只定位一次
   const lastScrolledIdRef = useRef<string | undefined>(undefined);
-  const isFocused = useIsFocused();
+
+  // 首次定位完成前先把列表藏起来（opacity 0，仍参与布局），
+  // 用户不会看到"列表自己滚过去"，只会看到一个已经在正确位置的列表。
+  const [revealed, setRevealed] = useState(!activeSongId);
+  const reveal = useCallback(() => setRevealed(true), []);
 
   useEffect(() => {
     if (!activeSongId || lastScrolledIdRef.current === activeSongId) {
+      reveal();
       return;
     }
     const groups = groupedRef.current;
@@ -77,9 +81,12 @@ export function SongSectionList({
       }
     }
     if (sectionIndex < 0 || (sectionIndex === 0 && itemIndex <= 1)) {
+      lastScrolledIdRef.current = activeSongId;
+      reveal();
       return;
     }
-    const scroll = () => {
+
+    const tryScroll = (attempt: number) => {
       try {
         listRef.current?.scrollToLocation({
           sectionIndex,
@@ -87,27 +94,39 @@ export function SongSectionList({
           animated: false,
           viewPosition: 0.4,
         });
-        if (isFocused) {
-          lastScrolledIdRef.current = activeSongId;
+        lastScrolledIdRef.current = activeSongId;
+        if (attempt === 0) {
+          // 再补一次：首帧行高没量好时第一次定位可能落空
+          setTimeout(() => {
+            try {
+              listRef.current?.scrollToLocation({
+                sectionIndex,
+                itemIndex,
+                animated: false,
+                viewPosition: 0.4,
+              });
+            } catch {
+              // ignore
+            }
+          }, 150);
         }
       } catch {
-        // 首帧还没测量行高时会抛错，放弃这一次定位，下次再试
+        // 行高还没测量，稍后重试
+        if (attempt < 3) {
+          setTimeout(() => tryScroll(attempt + 1), 150);
+          return;
+        }
         lastScrolledIdRef.current = undefined;
       }
+      setTimeout(reveal, 120);
     };
-    if (isFocused) {
-      // 不可见期间已经后台定位过（lastScrolledIdRef 命中会提前 return）。
-      // 走到这里说明还没定位成功：可见时做一次瞬间跳位（animated:false），
-      // 不再出现"滚动过去"的过程，也不会反复闪。
-      const timer = setTimeout(scroll, 80);
-      return () => clearTimeout(timer);
-    }
-    const timer = setTimeout(scroll, 300);
+
+    const timer = setTimeout(() => tryScroll(0), 60);
     return () => clearTimeout(timer);
-  }, [activeSongId, isFocused, grouped.length]);
+  }, [activeSongId, grouped.length, reveal]);
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, !revealed && styles.hidden]}>
       <SectionList
         ref={listRef}
         sections={grouped}
@@ -146,6 +165,9 @@ export function SongSectionList({
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
+  },
+  hidden: {
+    opacity: 0,
   },
   empty: {
     paddingVertical: 48,

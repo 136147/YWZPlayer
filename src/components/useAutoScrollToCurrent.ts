@@ -1,18 +1,18 @@
 import {useEffect, useRef} from 'react';
 import type {FlatList} from 'react-native';
-import {useIsFocused} from '@react-navigation/native';
 
 import type {Song} from '../types';
 
 /**
  * 进入 / 返回带播放列表的界面时，自动把「正在播放的那首歌」滚进视野。
  *
- * 用户要求：队列页、首页、收藏、歌单等所有列表界面都要定位到当前歌曲，
- * 但**不要在切换页面时看到滚动**——所以：
- * - 界面不可见（被切走 / 在播放页后面）期间，歌曲变了就"后台"滚好，
- *   等用户切回来时列表已经在正确位置，看不到任何滚动动作；
- * - 界面可见时仍兜底滚一次（数据晚到、后台那次没滚成时生效）；
- * - 同一首歌只处理一次：来回切页不再重复滚动（用户反馈的"闪动跳转"）。
+ * 用户要求（v1.1.22）：
+ * - 列表**第一次显示时就已经在正确位置**，不许看到它自己滚过去；
+ * - 切换页面、返回页面都不许出现滚动动作。
+ *
+ * 实现：定位在列表隐藏（opacity 0）状态下完成——`scrollToIndex({animated: false})`
+ * 是瞬间跳位，用户看不到过程；跳完再通过 `onPositioned` 通知界面淡入显示。
+ * 由于列表一直参与布局，隐藏期间也能正常测量行高。
  *
  * 注意 data 存进 ref：列表数组常常每次渲染都是新引用，若放进 deps，
  * effect 会在每次重渲染时重跑，把用户刚滚到的位置又拽回当前歌曲。
@@ -22,53 +22,47 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
   data: T[],
   currentSongId: string | undefined,
   viewPosition = 0.4,
-  options: {visibleScroll?: boolean} = {},
+  options: {onPositioned?: () => void; resetKey?: string} = {},
 ) {
-  const {visibleScroll = true} = options;
+  const {onPositioned, resetKey} = options;
   const dataRef = useRef(data);
   dataRef.current = data;
   const lastDoneRef = useRef<string | undefined>(undefined);
-  const isFocused = useIsFocused();
+  const resetKeyRef = useRef(resetKey);
   const length = data.length;
 
   useEffect(() => {
+    // 列表内容换了（比如搜索结果刷新）：重新定位一次，并让界面先隐藏再显示
+    if (resetKey !== resetKeyRef.current) {
+      resetKeyRef.current = resetKey;
+      lastDoneRef.current = undefined;
+    }
     if (!currentSongId || lastDoneRef.current === currentSongId) {
+      onPositioned?.();
       return;
     }
     const list = dataRef.current;
     if (list.length === 0) {
+      onPositioned?.();
       return;
     }
     const index = list.findIndex(song => song.id === currentSongId);
     if (index <= 1) {
+      // 前两行本来就在视野里，不需要滚，直接放行显示。
       lastDoneRef.current = currentSongId;
+      onPositioned?.();
       return;
     }
 
-    const scroll = () => {
-      listRef.current?.scrollToIndex({index, animated: false, viewPosition});
-    };
-
-    if (!isFocused) {
-      // 后台定位：界面不可见时直接滚，切回来看不到滚动过程。
-      // 这里不写 lastDone：万一隐藏时列表没量好没滚成，切回来还能兜底滚一次。
-      const timer = setTimeout(scroll, 300);
-      return () => clearTimeout(timer);
-    }
-
-    if (!visibleScroll) {
-      // 对于常驻 Tab（首页/搜索），可见时绝不滚动：只允许在不可见期间后台定位，
-      // 否则冷启动当前歌曲靠后时，一进首页就会看到列表自己滚下去。
-      return;
-    }
-
-    // 可见时兜底：等一帧让列表完成布局
+    // 等一帧让列表完成布局，然后瞬间跳位；跳位稍后再通知显示，
+    // 给 scrollToIndex 失败兜底（makeScrollToIndexFailed）留出重试时间。
     const timer = setTimeout(() => {
-      scroll();
+      listRef.current?.scrollToIndex({index, animated: false, viewPosition});
       lastDoneRef.current = currentSongId;
-    }, 80);
+      setTimeout(() => onPositioned?.(), 120);
+    }, 60);
     return () => clearTimeout(timer);
-  }, [currentSongId, isFocused, length, listRef, viewPosition, visibleScroll]);
+  }, [currentSongId, length, listRef, viewPosition, onPositioned, resetKey]);
 }
 
 /**

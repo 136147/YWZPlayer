@@ -70,8 +70,14 @@ export function HomeScreen({navigation}: Props) {
   const insets = useSafeAreaInsets();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const listRef = useRef<FlatList<Song>>(null);
+  // 首次定位完成前先把列表藏起来：用户看到的第一帧就已经在正确位置，
+  // 不会出现"列表自己滚到当前歌曲"的过程（v1.1.22 需求）。
+  const [listRevealed, setListRevealed] = useState(false);
+  const revealList = useCallback(() => setListRevealed(true), []);
   // 首页是 tab：从播放页返回、或从别的 tab 切回来时都要定位到正在播放的歌
-  useAutoScrollToCurrent(listRef, sortedSongs, currentSong?.id);
+  useAutoScrollToCurrent(listRef, sortedSongs, currentSong?.id, 0.4, {
+    onPositioned: revealList,
+  });
   const [moreSong, setMoreSong] = useState<Song | null>(null);
   const [pickerSong, setPickerSong] = useState<Song | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
@@ -244,7 +250,7 @@ export function HomeScreen({navigation}: Props) {
           renderItem={song => renderSongRow(song)}
         />
       ) : (
-        <View style={{flex: 1}}>
+        <View style={{flex: 1, opacity: listRevealed ? 1 : 0}}>
           <FlatList
             ref={listRef}
             data={sortedSongs}
