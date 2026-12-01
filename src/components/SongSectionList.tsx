@@ -1,5 +1,6 @@
-import React, {useMemo} from 'react';
+import React, {useCallback, useMemo, useRef} from 'react';
 import {SectionList, StyleSheet, Text, View} from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
 
 import type {Song} from '../types';
 import {useTheme} from '../theme/theme';
@@ -18,6 +19,7 @@ export function SongSectionList({
   contentContainerStyle,
   sections,
   onEndReached,
+  activeSongId,
 }: {
   songs?: Song[];
   renderItem: (song: Song, index: number) => React.ReactElement;
@@ -26,9 +28,12 @@ export function SongSectionList({
   contentContainerStyle?: object;
   sections?: Section[];
   onEndReached?: () => void;
+  /** 当前播放歌曲：按艺术家分组时也要能定位过去。 */
+  activeSongId?: string;
 }) {
   const {colors, fs} = useTheme();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
+  const listRef = useRef<SectionList<Song>>(null);
 
   const grouped = useMemo<Section[]>(() => {
     if (sections) {
@@ -49,9 +54,49 @@ export function SongSectionList({
       .map(([title, data]) => ({title, data}));
   }, [songs, sections]);
 
+  // 分组结果放进 ref：songs 常常每帧都是新数组，进 deps 会让 focus 定位反复重跑
+  const groupedRef = useRef(grouped);
+  groupedRef.current = grouped;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!activeSongId) {
+        return;
+      }
+      const groups = groupedRef.current;
+      let sectionIndex = -1;
+      let itemIndex = -1;
+      for (let s = 0; s < groups.length; s++) {
+        const found = groups[s].data.findIndex(song => song.id === activeSongId);
+        if (found >= 0) {
+          sectionIndex = s;
+          itemIndex = found;
+          break;
+        }
+      }
+      if (sectionIndex < 0 || (sectionIndex === 0 && itemIndex <= 1)) {
+        return;
+      }
+      const timer = setTimeout(() => {
+        try {
+          listRef.current?.scrollToLocation({
+            sectionIndex,
+            itemIndex,
+            animated: false,
+            viewPosition: 0.4,
+          });
+        } catch {
+          // 首帧还没测量行高时会抛错，放弃这一次定位，下次 focus 再试
+        }
+      }, 80);
+      return () => clearTimeout(timer);
+    }, [activeSongId]),
+  );
+
   return (
     <View style={styles.wrap}>
       <SectionList
+        ref={listRef}
         sections={grouped}
         keyExtractor={item => item.id}
         renderItem={({item, index}) => renderItem(item, index)}

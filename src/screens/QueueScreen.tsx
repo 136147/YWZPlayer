@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
@@ -10,6 +10,10 @@ import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {ActionSheetModal} from '../components/Modals';
+import {
+  makeScrollToIndexFailed,
+  useAutoScrollToCurrent,
+} from '../components/useAutoScrollToCurrent';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Queue'>;
 
@@ -24,6 +28,8 @@ export function QueueScreen({navigation}: Props) {
   const {colors, fs} = useTheme();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [selected, setSelected] = useState<Song | null>(null);
+  const listRef = useRef<FlatList<Song>>(null);
+  useAutoScrollToCurrent(listRef, queue, currentSong?.id);
 
   return (
     <Screen>
@@ -64,6 +70,7 @@ export function QueueScreen({navigation}: Props) {
       ) : (
         <View style={{flex: 1}}>
           <FlatList
+            ref={listRef}
             data={queue}
             keyExtractor={(item, index) => `${item.id}-${index}`}
             renderItem={({item, index}) => (
@@ -84,6 +91,7 @@ export function QueueScreen({navigation}: Props) {
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}
+            onScrollToIndexFailed={makeScrollToIndexFailed(listRef)}
           />
           {indicator}
         </View>

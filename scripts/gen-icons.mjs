@@ -3,7 +3,7 @@
  *
  * 为什么不用 react-native-svg：
  *   实测 node_modules 里没有装 svg 相关原生依赖，联网重新装包风险高（曾有装包失败史），
- *   这几张图标路径全部由直线命令（M/L/H/V/Z 及小写相对命令）构成，
+ *   这些图标只用到直线命令（M/L/H/V/Z）与三次贝塞尔（C/c，逐段离散成折线），
  *   所以这里自己解析路径 → 扫描线填充 → 写 PNG，完全离线、零新依赖。
  *
  * 用法：node scripts/gen-icons.mjs
@@ -28,6 +28,19 @@ const ICONS = {
   repeat_one:
     'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z',
   arrow_forward: 'm12 4-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z',
+
+  // —— 播放页底部操作栏：与上面同一套 Material 家族，统一 24dp 盒子，避免 ♡ / 词 / ⏱
+  //    这类字体字形各自字宽、字重、基线不同，摆在一起大小不一。
+  heart_outline:
+    'M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z',
+  heart_filled:
+    'm12 21.35-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
+  lyrics:
+    'M14 9c0-2.04 1.24-3.79 3-4.57V4c0-1.1-.9-2-2-2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h9c1.1 0 2-.9 2-2v-2.42c-1.76-.78-3-2.53-3-4.58zm-4 5H6v-2h4v2zm3-3H6V9h7v2zm0-3H6V6h7v2z',
+  sleep:
+    'M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z',
+  queue_music:
+    'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
 };
 
 const VIEWBOX = 24;
@@ -36,7 +49,7 @@ const SS = 8; // 每像素 8x8 超采样
 
 const NUM = /-?\d*\.?\d+(?:e[-+]?\d+)?/i;
 
-/** 把 SVG 路径解析成多边形（只支持直线命令，足够覆盖这些图标）。 */
+/** 把 SVG 路径解析成多边形（直线命令 + 三次贝塞尔，足够覆盖这些图标）。 */
 function pathToPolygons(d) {
   const tokens = d.match(/[MmLlHhVvZzCcSsQqTtAa]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? [];
   const polys = [];
@@ -45,17 +58,21 @@ function pathToPolygons(d) {
   let y = 0;
   let startX = 0;
   let startY = 0;
+  let lastC2x = 0;
+  let lastC2y = 0;
+  let hasCubic = false;
   let i = 0;
   const num = () => Number(tokens[i++]);
 
   while (i < tokens.length) {
     const cmd = tokens[i++];
-    if (!/[MmLlHhVvZz]/.test(cmd)) {
+    if (!/[MmLlHhVvCcSsZz]/.test(cmd)) {
       throw new Error(`不支持的路径命令：${cmd}`);
     }
     const rel = cmd === cmd.toLowerCase();
     switch (cmd.toUpperCase()) {
       case 'M': {
+        hasCubic = false;
         // 首对坐标是 moveto，后续坐标对当作 lineto
         if (cur.length) polys.push(cur);
         cur = [];
@@ -72,6 +89,7 @@ function pathToPolygons(d) {
         break;
       }
       case 'L':
+        hasCubic = false;
         while (i < tokens.length && NUM.test(tokens[i])) {
           x = rel ? x + num() : num();
           y = rel ? y + num() : num();
@@ -79,12 +97,14 @@ function pathToPolygons(d) {
         }
         break;
       case 'H':
+        hasCubic = false;
         while (i < tokens.length && NUM.test(tokens[i])) {
           x = rel ? x + num() : num();
           cur.push([x, y]);
         }
         break;
       case 'V':
+        hasCubic = false;
         while (i < tokens.length && NUM.test(tokens[i])) {
           y = rel ? y + num() : num();
           cur.push([x, y]);
@@ -97,67 +117,132 @@ function pathToPolygons(d) {
           cur = [];
         }
         break;
+      case 'C': {
+        // 三次贝塞尔：按控制多边形长度自适应切分，离散成折线后照常参与扫描线填充
+        while (i < tokens.length && NUM.test(tokens[i])) {
+          const c1x = rel ? x + num() : num();
+          const c1y = rel ? y + num() : num();
+          const c2x = rel ? x + num() : num();
+          const c2y = rel ? y + num() : num();
+          const ex = rel ? x + num() : num();
+          const ey = rel ? y + num() : num();
+          flattenCubic(cur, x, y, c1x, c1y, c2x, c2y, ex, ey);
+          lastC2x = c2x;
+          lastC2y = c2y;
+          hasCubic = true;
+          x = ex;
+          y = ey;
+        }
+        break;
+      }
+      case 'S': {
+        // 平滑三次贝塞尔：第一个控制点取上一段控制点的镜像
+        while (i < tokens.length && NUM.test(tokens[i])) {
+          const c1x = hasCubic ? 2 * x - lastC2x : x;
+          const c1y = hasCubic ? 2 * y - lastC2y : y;
+          const c2x = rel ? x + num() : num();
+          const c2y = rel ? y + num() : num();
+          const ex = rel ? x + num() : num();
+          const ey = rel ? y + num() : num();
+          flattenCubic(cur, x, y, c1x, c1y, c2x, c2y, ex, ey);
+          lastC2x = c2x;
+          lastC2y = c2y;
+          x = ex;
+          y = ey;
+        }
+        break;
+      }
     }
   }
   if (cur.length > 1) polys.push(cur);
   return polys;
 }
 
-/** 非零环绕规则：点是否在多边形内部。 */
-function windingContains(poly, px, py) {
-  let winding = 0;
-  for (let i = 0; i < poly.length - 1; i++) {
-    const [x0, y0] = poly[i];
-    const [x1, y1] = poly[i + 1];
-    if (y0 <= py) {
-      if (y1 > py && (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) > 0) winding++;
-    } else if (y1 <= py) {
-      if ((x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) < 0) winding--;
-    }
+/** 三次贝塞尔按控制多边形长度自适应切分，离散成折线顶点追加到 cur。 */
+function flattenCubic(cur, x0, y0, c1x, c1y, c2x, c2y, ex, ey) {
+  const steps = Math.max(
+    6,
+    Math.min(
+      64,
+      Math.ceil(
+        (Math.hypot(c1x - x0, c1y - y0) +
+          Math.hypot(c2x - c1x, c2y - c1y) +
+          Math.hypot(ex - c2x, ey - c2y)) *
+          2,
+      ),
+    ),
+  );
+  for (let s = 1; s <= steps; s++) {
+    const t = s / steps;
+    const u = 1 - t;
+    cur.push([
+      u * u * u * x0 + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * ex,
+      u * u * u * y0 + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * ey,
+    ]);
   }
-  return winding !== 0;
 }
 
-/** 光栅化成 size x size 的覆盖率数组（0..1）。 */
+/**
+ * 光栅化成 size x size 的覆盖率数组（0..1）。
+ *
+ * 用真正的非零环绕扫描线（把所有子路径的边放在一起算 winding），
+ * 这样「空心心形」这种外圈 + 反向内圈的结构才能正确掏空；
+ * 早期版本对每个多边形单独取 max，凡是带洞的图标都会被填实。
+ */
 function rasterize(d, size) {
   const polys = pathToPolygons(d);
-  const coverage = new Float32Array(size * size);
   const scale = VIEWBOX / size;
-
+  const cover = new Float32Array(size * size);
+  const edges = [];
   for (const poly of polys) {
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const [px, py] of poly) {
-      if (px < minX) minX = px;
-      if (py < minY) minY = py;
-      if (px > maxX) maxX = px;
-      if (py > maxY) maxY = py;
+    for (let i = 0; i < poly.length - 1; i++) {
+      const [x0, y0] = poly[i];
+      const [x1, y1] = poly[i + 1];
+      if (y0 === y1) continue;
+      edges.push([x0, y0, x1, y1]);
     }
-    const x0 = Math.max(0, Math.floor(minX / scale));
-    const x1 = Math.min(size - 1, Math.ceil(maxX / scale));
-    const y0 = Math.max(0, Math.floor(minY / scale));
-    const y1 = Math.min(size - 1, Math.ceil(maxY / scale));
+  }
 
-    for (let py = y0; py <= y1; py++) {
-      for (let px = x0; px <= x1; px++) {
-        let hits = 0;
-        for (let sy = 0; sy < SS; sy++) {
-          const iy = (py + (sy + 0.5) / SS) * scale;
-          for (let sx = 0; sx < SS; sx++) {
-            const ix = (px + (sx + 0.5) / SS) * scale;
-            if (windingContains(poly, ix, iy)) hits++;
+  const samples = size * SS;
+  const crossings = [];
+  for (let sy = 0; sy < samples; sy++) {
+    const iy = ((sy + 0.5) / SS) * scale;
+    crossings.length = 0;
+    for (const [x0, y0, x1, y1] of edges) {
+      if (y0 <= iy && iy < y1) {
+        crossings.push([x0 + ((iy - y0) * (x1 - x0)) / (y1 - y0), 1]);
+      } else if (y1 <= iy && iy < y0) {
+        crossings.push([x0 + ((iy - y0) * (x1 - x0)) / (y1 - y0), -1]);
+      }
+    }
+    if (!crossings.length) continue;
+    crossings.sort((a, b) => a[0] - b[0]);
+    let winding = 0;
+    let spanStart = 0;
+    const py = Math.floor(sy / SS);
+    for (const [cx, dir] of crossings) {
+      const before = winding;
+      winding += dir;
+      if (before === 0 && winding !== 0) {
+        spanStart = cx;
+      } else if (before !== 0 && winding === 0) {
+        // 把 [spanStart, cx] 这段覆盖按列累加（边缘像素取覆盖比例）
+        const from = Math.max(0, Math.floor(spanStart / scale));
+        const to = Math.min(size - 1, Math.floor(cx / scale));
+        for (let ix = from; ix <= to; ix++) {
+          const left = Math.max(spanStart, ix * scale);
+          const right = Math.min(cx, (ix + 1) * scale);
+          if (right > left) {
+            cover[py * size + ix] += (right - left) / scale / SS;
           }
         }
-        if (!hits) continue;
-        const cov = hits / (SS * SS);
-        const idx = py * size + px;
-        if (cov > coverage[idx]) coverage[idx] = cov;
       }
     }
   }
-  return coverage;
+  for (let i = 0; i < cover.length; i++) {
+    if (cover[i] > 1) cover[i] = 1;
+  }
+  return cover;
 }
 
 // ---------- 极简 PNG 编码 ----------

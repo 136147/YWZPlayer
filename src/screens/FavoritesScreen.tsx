@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useRef} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
@@ -10,6 +10,11 @@ import {formatCount, formatDurationHuman, totalDurationMs} from '../utils/format
 import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
+import {
+  makeScrollToIndexFailed,
+  useAutoScrollToCurrent,
+} from '../components/useAutoScrollToCurrent';
+import type {Song} from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Favorites'>;
 
@@ -18,6 +23,8 @@ export function FavoritesScreen({navigation}: Props) {
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
+  const listRef = useRef<FlatList<Song>>(null);
+  useAutoScrollToCurrent(listRef, favoriteSongs, currentSong?.id);
 
   return (
     <Screen>
@@ -58,6 +65,7 @@ export function FavoritesScreen({navigation}: Props) {
       ) : (
         <View style={{flex: 1}}>
           <FlatList
+            ref={listRef}
             data={favoriteSongs}
             keyExtractor={item => item.id}
             renderItem={({item, index}) => (
@@ -78,6 +86,7 @@ export function FavoritesScreen({navigation}: Props) {
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}
+            onScrollToIndexFailed={makeScrollToIndexFailed(listRef)}
           />
           {indicator}
         </View>

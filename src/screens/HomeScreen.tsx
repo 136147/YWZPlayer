@@ -27,6 +27,10 @@ import {
 import {SongRow} from '../components/SongRow';
 import {SongSectionList} from '../components/SongSectionList';
 import {useScrollIndicator} from '../components/ScrollIndicator';
+import {
+  makeScrollToIndexFailed,
+  useAutoScrollToCurrent,
+} from '../components/useAutoScrollToCurrent';
 import {ActionSheetModal, PlaylistPickerModal} from '../components/Modals';
 
 type Props = BottomTabScreenProps<TabParamList, 'Home'>;
@@ -62,6 +66,9 @@ export function HomeScreen({navigation}: Props) {
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
+  const listRef = useRef<FlatList<Song>>(null);
+  // 首页是 tab：从播放页返回、或从别的 tab 切回来时都要定位到正在播放的歌
+  useAutoScrollToCurrent(listRef, sortedSongs, currentSong?.id);
   const [moreSong, setMoreSong] = useState<Song | null>(null);
   const [pickerSong, setPickerSong] = useState<Song | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
@@ -212,11 +219,13 @@ export function HomeScreen({navigation}: Props) {
       {grouped ? (
         <SongSectionList
           songs={sortedSongs}
+          activeSongId={currentSong?.id}
           renderItem={song => renderSongRow(song)}
         />
       ) : (
         <View style={{flex: 1}}>
           <FlatList
+            ref={listRef}
             data={sortedSongs}
             keyExtractor={item => item.id}
             renderItem={({item}) => renderSongRow(item)}
@@ -226,6 +235,7 @@ export function HomeScreen({navigation}: Props) {
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}
+            onScrollToIndexFailed={makeScrollToIndexFailed(listRef)}
           />
           {indicator}
         </View>

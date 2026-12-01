@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useMemo, useRef, useState} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
@@ -11,6 +11,10 @@ import {formatCount, totalDurationMs, formatDurationHuman} from '../utils/format
 import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
+import {
+  makeScrollToIndexFailed,
+  useAutoScrollToCurrent,
+} from '../components/useAutoScrollToCurrent';
 import {ActionSheetModal} from '../components/Modals';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PlaylistDetail'>;
@@ -31,6 +35,8 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
 
   const playlist = playlists.find(item => item.id === playlistId);
   const songs = useMemo(() => songsOfPlaylist(playlistId), [playlistId, songsOfPlaylist]);
+  const listRef = useRef<FlatList<Song>>(null);
+  useAutoScrollToCurrent(listRef, songs, currentSong?.id);
 
   if (!playlist) {
     return (
@@ -83,6 +89,7 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
       ) : (
         <View style={{flex: 1}}>
           <FlatList
+            ref={listRef}
             data={songs}
             keyExtractor={item => item.id}
             renderItem={({item, index}) => (
@@ -104,6 +111,7 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}
+            onScrollToIndexFailed={makeScrollToIndexFailed(listRef)}
           />
           {indicator}
         </View>

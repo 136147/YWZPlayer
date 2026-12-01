@@ -12,6 +12,7 @@ import {formatCountdown, formatDurationHuman} from '../utils/format';
 import {
   Cover,
   IconButton,
+  IconImage,
   MarqueeText,
   OrderIcon,
   PlayPauseButton,
@@ -19,6 +20,11 @@ import {
   Screen,
   ShuffleIcon,
 } from '../components/Common';
+import heartFilledIcon from '../assets/icons/heart_filled.png';
+import heartOutlineIcon from '../assets/icons/heart_outline.png';
+import lyricsIcon from '../assets/icons/lyrics.png';
+import queueMusicIcon from '../assets/icons/queue_music.png';
+import sleepIcon from '../assets/icons/sleep.png';
 import {SeekBar} from '../components/SeekBar';
 import {SleepTimerModal} from '../components/SleepTimerModal';
 
@@ -27,7 +33,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
 const PLAY_MODE_CYCLE: PlayMode[] = ['order', 'loop', 'one', 'shuffle'];
 
 export function PlayerScreen({navigation}: Props) {
-  const {colors, fs, isLandscape, width, height} = useTheme();
+  const {colors, fs, ss, isLandscape, width, height} = useTheme();
   const {
     currentSong,
     isPlaying,
@@ -155,62 +161,91 @@ export function PlayerScreen({navigation}: Props) {
 
   const controls = (
     <View style={styles.controls}>
-      <Pressable onPress={cycleMode} hitSlop={6} style={styles.modeButton}>
-        {playMode === 'shuffle' ? (
-          <ShuffleIcon size={30} color={colors.accent} />
-        ) : playMode === 'loop' || playMode === 'one' ? (
-          <RepeatIcon one={playMode === 'one'} size={30} color={colors.accent} />
-        ) : (
-          <OrderIcon size={30} color={colors.textDim} />
-        )}
-      </Pressable>
-      <IconButton label="⏮" size={48} color={colors.text} onPress={prev} />
+      {/* 左右两组各 flex:1、组内 space-between ⇒ 播放键永远落在容器正中。
+          旧实现整行 space-between，最左模式键是原生 44dp、最右「≡」是 ss(44)，
+          两边宽度不等，会让播放键整体偏左约 4dp。 */}
+      <View style={[styles.controlsSide, {paddingRight: ss(10)}]}>
+        <Pressable
+          onPress={cycleMode}
+          hitSlop={6}
+          style={[styles.modeButton, {width: ss(44), height: ss(44)}]}>
+          {playMode === 'shuffle' ? (
+            <ShuffleIcon size={30} color={colors.accent} />
+          ) : playMode === 'loop' || playMode === 'one' ? (
+            <RepeatIcon one={playMode === 'one'} size={30} color={colors.accent} />
+          ) : (
+            <OrderIcon size={30} color={colors.textDim} />
+          )}
+        </Pressable>
+        <IconButton label="⏮" size={48} color={colors.text} onPress={prev} />
+      </View>
       <PlayPauseButton playing={isPlaying} onPress={togglePlay} size={66} />
-      <IconButton
-        label="⏭"
-        size={48}
-        color={colors.text}
-        onPress={() => next()}
-      />
-      <IconButton
-        label="≡"
-        size={44}
-        color={colors.textDim}
-        onPress={() => navigation.navigate('Queue')}
-        hitSlop={6}
-      />
+      <View style={[styles.controlsSide, {paddingLeft: ss(10)}]}>
+        <IconButton
+          label="⏭"
+          size={48}
+          color={colors.text}
+          onPress={() => next()}
+        />
+        <IconButton
+          label="≡"
+          size={44}
+          color={colors.textDim}
+          onPress={() => navigation.navigate('Queue')}
+          hitSlop={6}
+        />
+      </View>
     </View>
   );
 
   const secondary = (
     <View style={styles.secondary}>
+      {/* 四个入口统一：24dp 同家族图标 + 等高图标盒 + 同一行标签，
+          旧实现是 ♡(20) / 词(18) / ⏱(18) / ♡(18) 四个字体字形，字宽字重基线都不一样。 */}
       <Pressable onPress={() => toggleFavorite(currentSong.id)} style={styles.secondaryItem}>
-        <Text style={{fontSize: fs(20), color: isFavorite ? colors.accent : colors.textDim}}>
-          {isFavorite ? '♥' : '♡'}
-        </Text>
-        <Text style={{color: colors.textDim, fontSize: fs(10), marginTop: 2}}>
+        <View style={[styles.secondaryIcon, {height: ss(26)}]}>
+          <IconImage
+            source={isFavorite ? heartFilledIcon : heartOutlineIcon}
+            size={24}
+            color={isFavorite ? colors.accent : colors.textDim}
+          />
+        </View>
+        <Text style={{color: colors.textDim, fontSize: fs(10), marginTop: ss(3)}}>
           {isFavorite ? '已收藏' : '收藏'}
         </Text>
       </Pressable>
       <Pressable
         onPress={() => navigation.navigate('Lyrics')}
         style={styles.secondaryItem}>
-        <Text style={{fontSize: fs(18), color: colors.textDim}}>词</Text>
-        <Text style={{color: colors.textDim, fontSize: fs(10), marginTop: 2}}>
+        <View style={[styles.secondaryIcon, {height: ss(26)}]}>
+          <IconImage source={lyricsIcon} size={24} color={colors.textDim} />
+        </View>
+        <Text style={{color: colors.textDim, fontSize: fs(10), marginTop: ss(3)}}>
           歌词
         </Text>
       </Pressable>
       <Pressable onPress={() => setSleepSheet(true)} style={styles.secondaryItem}>
-        <Text style={{fontSize: fs(18), color: sleepActive ? colors.accent : colors.textDim}}>
-          ⏱
-        </Text>
-        <Text style={{color: colors.textDim, fontSize: fs(10), marginTop: 2}}>
+        <View style={[styles.secondaryIcon, {height: ss(26)}]}>
+          <IconImage
+            source={sleepIcon}
+            size={24}
+            color={sleepActive ? colors.accent : colors.textDim}
+          />
+        </View>
+        <Text
+          style={{
+            color: sleepActive ? colors.accent : colors.textDim,
+            fontSize: fs(10),
+            marginTop: ss(3),
+          }}>
           {sleepLabel}
         </Text>
       </Pressable>
       <Pressable onPress={() => navigation.navigate('Favorites')} style={styles.secondaryItem}>
-        <Text style={{fontSize: fs(18), color: colors.textDim}}>♡</Text>
-        <Text style={{color: colors.textDim, fontSize: fs(10), marginTop: 2}}>
+        <View style={[styles.secondaryIcon, {height: ss(26)}]}>
+          <IconImage source={queueMusicIcon} size={24} color={colors.textDim} />
+        </View>
+        <Text style={{color: colors.textDim, fontSize: fs(10), marginTop: ss(3)}}>
           收藏夹
         </Text>
       </Pressable>
@@ -310,8 +345,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   modeButton: {
-    width: 44,
-    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -354,21 +387,29 @@ const styles = StyleSheet.create({
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     width: '100%',
     maxWidth: 520,
     marginTop: 14,
   },
-  secondary: {
+  controlsSide: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
+    justifyContent: 'space-between',
+  },
+  secondary: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
     width: '100%',
     maxWidth: 520,
     marginTop: 16,
   },
   secondaryItem: {
+    flex: 1,
     alignItems: 'center',
-    minWidth: 64,
+  },
+  secondaryIcon: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

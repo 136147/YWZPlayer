@@ -151,15 +151,15 @@ export function IconButton({
 }
 
 /**
- * 播放模式图标（随机 / 列表循环 / 单曲循环 / 顺序播放）。
+ * 播放页统一的矢量图标：白色 PNG + tintColor 上色。
  *
  * 图形取自 Material Design Icons 官方路径（Apache-2.0），由 scripts/gen-icons.mjs
  * 预先生成成白色 PNG，运行时用 tintColor 跟随主题上色。
- * 之前是 View 手绘（圆角横线 + 三角箭头 + 文字「1」），在 26dp 下线条粗细不一、
- * 箭头偏胖、圈 1 的字体和整体不搭；换成标准图标后视觉重量与 ⏮ / ⏭ 一致。
+ * 之前模式图标是 View 手绘（圆角横线 + 三角箭头 + 文字「1」），在 26dp 下线条粗细不一、
+ * 箭头偏胖、圈 1 的字体和整体不搭；底部操作栏则直接用了 ♡ / 词 / ⏱ 三个字体字形，
+ * 字宽、字重、基线各不相同。现在整页图标同一家族、同一尺寸。
  */
-
-function ModeIcon({
+export function IconImage({
   source,
   size = 22,
   color,
@@ -189,17 +189,17 @@ export function RepeatIcon({
   color: string;
 }) {
   return (
-    <ModeIcon source={one ? repeatOneIcon : repeatIcon} size={size} color={color} />
+    <IconImage source={one ? repeatOneIcon : repeatIcon} size={size} color={color} />
   );
 }
 
 export function ShuffleIcon({size = 22, color}: {size?: number; color: string}) {
-  return <ModeIcon source={shuffleIcon} size={size} color={color} />;
+  return <IconImage source={shuffleIcon} size={size} color={color} />;
 }
 
 /** 顺序播放：单向箭头。 */
 export function OrderIcon({size = 22, color}: {size?: number; color: string}) {
-  return <ModeIcon source={arrowForwardIcon} size={size} color={color} />;
+  return <IconImage source={arrowForwardIcon} size={size} color={color} />;
 }
 
 export function PlayPauseButton({  playing,
