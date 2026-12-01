@@ -121,6 +121,20 @@ export function HomeScreen({navigation}: Props) {
       <View style={styles.actions}>
         <View style={styles.actionsRow}>
           <Pressable
+            onPress={scanLibrary}
+            disabled={scanning}
+            style={({pressed}) => [
+              styles.actionButton,
+              {
+                backgroundColor: colors.accent,
+                opacity: scanning ? 0.6 : pressed ? 0.85 : 1,
+              },
+            ]}>
+            <Text style={{color: colors.onAccent, fontWeight: '800', fontSize: fs(13)}}>
+              {scanning ? '扫描中…' : songs.length > 0 ? '重新扫描' : '扫描本地音频'}
+            </Text>
+          </Pressable>
+          <Pressable
             onPress={() => stackNavigation.navigate('Favorites')}
             style={({pressed}) => [
               styles.actionGhost,
@@ -163,20 +177,6 @@ export function HomeScreen({navigation}: Props) {
               },
             ]}>
             <IconImage source={searchIcon} size={20} color={colors.text} />
-          </Pressable>
-          <Pressable
-            onPress={scanLibrary}
-            disabled={scanning}
-            style={({pressed}) => [
-              styles.actionButton,
-              {
-                backgroundColor: colors.accent,
-                opacity: scanning ? 0.6 : pressed ? 0.85 : 1,
-              },
-            ]}>
-            <Text style={{color: colors.onAccent, fontWeight: '800', fontSize: fs(13)}}>
-              {scanning ? '扫描中…' : songs.length > 0 ? '重新扫描' : '扫描本地音频'}
-            </Text>
           </Pressable>
         </View>
       </View>

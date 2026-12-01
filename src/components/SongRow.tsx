@@ -123,6 +123,7 @@ const styles = StyleSheet.create({
     width: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 2,
   },
   middle: {
     flex: 1,

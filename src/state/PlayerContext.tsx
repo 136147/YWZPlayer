@@ -132,8 +132,10 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       setShuffle(saved.shuffle);
       setRepeat(saved.repeat);
       setDurationMs(restored[index].durationMs);
-      pendingSeekRef.current = saved.positionMs;
-      setPositionMs(saved.positionMs);
+      // 续播时回溯 2 秒：避免上次退出点正好卡在切歌/尾音上，不足 2 秒则从头开始
+      const restoredPositionMs = Math.max(0, (saved.positionMs ?? 0) - 2000);
+      pendingSeekRef.current = restoredPositionMs;
+      setPositionMs(restoredPositionMs);
       setContextLabel(saved.contextLabel || '上次播放');
       // 退出时正在播放的，重开直接续播；否则保持暂停等待用户点击
       setIsPlaying(saved.playing === true);
