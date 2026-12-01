@@ -10,7 +10,8 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
-import {Screen} from '../components/Common';
+import arrowBackIcon from '../assets/icons/arrow_back.png';
+import {IconImage, Screen} from '../components/Common';
 import type {RootStackParamList} from '../navigation/types';
 import {useLibrary} from '../state/LibraryContext';
 import {useTheme} from '../theme/theme';
@@ -41,7 +42,7 @@ export function FoldersScreen({navigation}: Props) {
           onPress={() => navigation.goBack()}
           hitSlop={12}
           style={styles.back}>
-          <Text style={{color: colors.accent, fontSize: fs(20)}}>‹</Text>
+          <IconImage source={arrowBackIcon} size={24} color={colors.accent} />
         </Pressable>
         <Text style={{color: colors.text, fontSize: fs(18), fontWeight: '800'}}>
           文件夹管理

@@ -26,6 +26,7 @@ import {
   SectionHeader,
 } from '../components/Common';
 import searchIcon from '../assets/icons/search.png';
+import musicNoteIcon from '../assets/icons/music_note.png';
 import {SongRow} from '../components/SongRow';
 import {SongSectionList} from '../components/SongSectionList';
 import {useScrollIndicator} from '../components/ScrollIndicator';
@@ -143,7 +144,7 @@ export function HomeScreen({navigation}: Props) {
             },
           ]}>
           <Text style={{color: colors.text, fontWeight: '600', fontSize: fs(14)}}>
-            收藏夹 {favoriteSongs.length > 0 ? `· ${favoriteSongs.length}` : ''}
+            收藏夹
           </Text>
         </Pressable>
         <Pressable
@@ -207,7 +208,7 @@ export function HomeScreen({navigation}: Props) {
         {header}
         <EmptyState
           loading={scanning}
-          icon="♪"
+          icon={musicNoteIcon}
           title={scanning ? '正在扫描本地音频…' : '曲库还是空的'}
           description={
             'YWZPlayer 只扫描设备里时长大于 30 秒的音频文件，支持 MP3 / FLAC / AAC / M4A / OGG / OPUS / WAV / AIFF / MKA 等格式，视频文件不会被收录。'

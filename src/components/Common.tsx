@@ -9,6 +9,7 @@ import {
   Text,
   View,
   type ImageSourcePropType,
+  type ImageStyle,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
@@ -16,6 +17,7 @@ import {
 
 import {useTheme} from '../theme/theme';
 import arrowForwardIcon from '../assets/icons/arrow_forward.png';
+import musicNoteIcon from '../assets/icons/music_note.png';
 import repeatOneIcon from '../assets/icons/repeat_one.png';
 import repeatIcon from '../assets/icons/repeat.png';
 import shuffleIcon from '../assets/icons/shuffle.png';
@@ -106,6 +108,8 @@ export function PrimaryButton({
 
 export function IconButton({
   label,
+  icon,
+  iconSize = 24,
   onPress,
   size = 44,
   color,
@@ -113,7 +117,10 @@ export function IconButton({
   hitSlop = 6,
   disabled,
 }: {
-  label: string;
+  label?: string;
+  /** 统一图标（Material 归一化 PNG）；给了 icon 就不再渲染 label 字形 */
+  icon?: ImageSourcePropType;
+  iconSize?: number;
   onPress: () => void;
   size?: number;
   color?: string;
@@ -123,6 +130,7 @@ export function IconButton({
 }) {
   const {colors, fs, ss} = useTheme();
   const dim = ss(size);
+  const tint = color ?? (active ? colors.accent : colors.text);
   return (
     <Pressable
       onPress={onPress}
@@ -138,14 +146,18 @@ export function IconButton({
           opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
         },
       ]}>
-      <Text
-        style={{
-          fontSize: fs(size * 0.4),
-          color: color ?? (active ? colors.accent : colors.text),
-          fontWeight: '600',
-        }}>
-        {label}
-      </Text>
+      {icon ? (
+        <IconImage source={icon} size={iconSize} color={tint} />
+      ) : (
+        <Text
+          style={{
+            fontSize: fs(size * 0.4),
+            color: tint,
+            fontWeight: '600',
+          }}>
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -161,12 +173,14 @@ export function IconButton({
  */
 export function IconImage({
   source,
-  size = 22,
+  size = 24,
   color,
+  style,
 }: {
   source: ImageSourcePropType;
   size?: number;
   color: string;
+  style?: StyleProp<ImageStyle>;
 }) {
   const {ss} = useTheme();
   const dim = ss(size);
@@ -174,7 +188,7 @@ export function IconImage({
     <Image
       source={source}
       resizeMode="contain"
-      style={{width: dim, height: dim, tintColor: color}}
+      style={[{width: dim, height: dim, tintColor: color}, style]}
     />
   );
 }
@@ -328,7 +342,7 @@ export function EmptyState({
   onAction,
   loading,
 }: {
-  icon?: string;
+  icon?: ImageSourcePropType;
   title: string;
   description?: string;
   actionLabel?: string;
@@ -341,9 +355,12 @@ export function EmptyState({
       {loading ? (
         <ActivityIndicator color={colors.accent} size="large" />
       ) : (
-        <Text style={{fontSize: fs(40), color: colors.accentDim}}>
-          {icon ?? '♪'}
-        </Text>
+        <IconImage
+          source={icon ?? musicNoteIcon}
+          size={56}
+          color={colors.accent}
+          style={{opacity: 0.32}}
+        />
       )}
       <Text
         style={{

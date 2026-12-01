@@ -8,6 +8,8 @@ import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {formatCount, formatDurationHuman, totalDurationMs} from '../utils/format';
+import arrowBackIcon from '../assets/icons/arrow_back.png';
+import heartOutlineIcon from '../assets/icons/heart_outline.png';
 import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
@@ -31,7 +33,7 @@ export function FavoritesScreen({navigation}: Props) {
   return (
     <Screen>
       <View style={styles.header}>
-        <IconButton label="‹" onPress={() => navigation.goBack()} size={40} />
+        <IconButton icon={arrowBackIcon} onPress={() => navigation.goBack()} size={40} />
         <View style={{flex: 1}}>
           <Text style={{color: colors.text, fontSize: fs(18), fontWeight: '800'}}>
             我的收藏
@@ -60,7 +62,7 @@ export function FavoritesScreen({navigation}: Props) {
 
       {favoriteSongs.length === 0 ? (
         <EmptyState
-          icon="♡"
+          icon={heartOutlineIcon}
           title="还没有收藏的歌曲"
           description="在歌曲列表或播放页点击 ♡ 即可收藏，收藏的歌曲会集中显示在这里。"
         />

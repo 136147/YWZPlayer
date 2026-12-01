@@ -17,6 +17,9 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useSongLyrics} from '../components/LyricsView';
 import {findActiveLyricIndex} from '../utils/lrc';
 import {formatDuration} from '../utils/format';
+import arrowBackIcon from '../assets/icons/arrow_back.png';
+import playArrowIcon from '../assets/icons/play_arrow.png';
+import pauseIcon from '../assets/icons/pause.png';
 import {IconButton} from '../components/Common';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Lyrics'>;
@@ -68,7 +71,7 @@ export function LyricsScreen({navigation}: Props) {
     return (
       <View style={[styles.root, {backgroundColor: colors.background}]}>
         <View style={styles.header}>
-          <IconButton label="‹" onPress={() => navigation.goBack()} size={40} />
+          <IconButton icon={arrowBackIcon} onPress={() => navigation.goBack()} size={40} />
           <Text style={{color: colors.text, fontSize: fs(15), fontWeight: '700'}}>
             歌词
           </Text>
@@ -108,7 +111,7 @@ export function LyricsScreen({navigation}: Props) {
   return (
     <View style={[styles.root, {backgroundColor: colors.background}]}>
       <View style={styles.header}>
-        <IconButton label="‹" onPress={() => navigation.goBack()} size={40} />
+        <IconButton icon={arrowBackIcon} onPress={() => navigation.goBack()} size={40} />
         <View style={styles.headerTitle}>
           <Text style={{color: colors.text, fontSize: fs(15), fontWeight: '700'}}>
             歌词
@@ -120,7 +123,7 @@ export function LyricsScreen({navigation}: Props) {
           </Text>
         </View>
         <IconButton
-          label={isPlaying ? '❚❚' : '▶'}
+          icon={isPlaying ? pauseIcon : playArrowIcon}
           onPress={togglePlay}
           size={40}
           color={colors.accent}

@@ -19,7 +19,8 @@ import {getAppInfo, getPermissionStatus} from '../services/scanner';
 import type {AppInfo, OrientationMode, SortMode} from '../types';
 import type {RootStackParamList} from '../navigation/types';
 import {formatDateTime} from '../utils/format';
-import {Screen} from '../components/Common';
+import {IconImage, Screen} from '../components/Common';
+import chevronRightIcon from '../assets/icons/chevron_right.png';
 
 function Row({
   label,
@@ -249,7 +250,7 @@ export function SettingsScreen() {
               : '手动选择哪些文件夹的歌曲进曲库，并可排除通话录音等目录'
           }
           onPress={() => navigation.navigate('Folders')}
-          right={<Text style={{color: colors.textFaint, fontSize: fs(18)}}>›</Text>}
+          right={<IconImage source={chevronRightIcon} size={24} color={colors.textFaint} />}
         />
 
         <SectionTitle title="播放" />
@@ -272,7 +273,7 @@ export function SettingsScreen() {
           hint={`当前队列 ${queue.length} 首`}
           danger={queue.length > 0}
           onPress={queue.length > 0 ? clearPlayback : undefined}
-          right={<Text style={{color: colors.textFaint, fontSize: fs(18)}}>›</Text>}
+          right={<IconImage source={chevronRightIcon} size={24} color={colors.textFaint} />}
         />
 
         <SectionTitle title="外观与布局" />

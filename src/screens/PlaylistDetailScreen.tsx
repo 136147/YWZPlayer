@@ -9,6 +9,9 @@ import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {formatCount, totalDurationMs, formatDurationHuman} from '../utils/format';
+import arrowBackIcon from '../assets/icons/arrow_back.png';
+import libraryMusicIcon from '../assets/icons/library_music.png';
+import musicNoteIcon from '../assets/icons/music_note.png';
 import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
@@ -44,9 +47,9 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
     return (
       <Screen>
         <View style={styles.header}>
-          <IconButton label="‹" onPress={() => navigation.goBack()} size={40} />
+          <IconButton icon={arrowBackIcon} onPress={() => navigation.goBack()} size={40} />
         </View>
-        <EmptyState icon="≡" title="歌单不存在或已被删除" />
+        <EmptyState icon={libraryMusicIcon} title="歌单不存在或已被删除" />
       </Screen>
     );
   }
@@ -54,7 +57,7 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
   return (
     <Screen>
       <View style={styles.header}>
-        <IconButton label="‹" onPress={() => navigation.goBack()} size={40} />
+        <IconButton icon={arrowBackIcon} onPress={() => navigation.goBack()} size={40} />
         <View style={{flex: 1, marginLeft: 4}}>
           <Text
             numberOfLines={1}
@@ -84,7 +87,7 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
 
       {songs.length === 0 ? (
         <EmptyState
-          icon="♪"
+          icon={musicNoteIcon}
           title="歌单里还没有歌曲"
           description="在首页或搜索页点击歌曲右侧的「⋯」，选择「添加到歌单」即可把歌加进来。"
         />

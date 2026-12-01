@@ -6,13 +6,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const OFFSET_X = -2.95;
-const OFFSET_Y = -4.9;
+// 与矢量前景里的 group 平移保持一致：水平居中，垂直上移 4.7（墨迹中心 58.7 → 54）
+const OFFSET_X = 0;
+const OFFSET_Y = -4.7;
 const BG = [0x0f, 0x0f, 0x0f];
 const GOLD = [0xff, 0xb3, 0x00];
 const OUTPUT = path.resolve('android/app/src/main/res');
 
-// 108 单位视口 → 归一化后按尺寸绘制
+// 108 单位设计坐标（矢量前景同一套）
 const STEM = [
   [54, 73],
   [54, 44],
@@ -63,7 +64,7 @@ function quadDist(px, py, p0, c, p1) {
   return best;
 }
 
-/** 返回某点在 108 视口内的覆盖判断：[是否音符, 是否在圆形/圆角方形背景内] */
+/** 返回某点在 108 视口内的覆盖判断 */
 function samplePoint(x, y, roundBg) {
   const headDx = (x - (HEAD.cx + OFFSET_X)) / HEAD.rx;
   const headDy = (y - (HEAD.cy + OFFSET_Y)) / HEAD.ry;
@@ -85,12 +86,14 @@ function samplePoint(x, y, roundBg) {
   if (roundBg) {
     bg = Math.hypot(x - 54, y - 54) <= 54;
   } else {
-    // 圆角方形（半径 16/108）
     const r = 16;
-    const cx = Math.min(Math.max(x, 54 - 54 + r), 54 + 54 - r);
-    const cy = Math.min(Math.max(y, 54 - 54 + r), 54 + 54 - r);
-    bg = Math.hypot(x - cx, y - cy) <= r || (x >= 54 - 54 + r && x <= 54 + 54 - r && y >= 0 && y <= 108) ||
-      (y >= 54 - 54 + r && y <= 54 + 54 - r && x >= 0 && x <= 108);
+    const inner = 54 - r;
+    const cx = Math.min(Math.max(x, 0 + r), 108 - r);
+    const cy = Math.min(Math.max(y, 0 + r), 108 - r);
+    bg =
+      Math.hypot(x - cx, y - cy) <= r ||
+      (x >= inner && x <= 108 - r && y >= 0 && y <= 108) ||
+      (y >= inner && y <= 108 - r && x >= 0 && x <= 108);
   }
   return {note, bg};
 }
@@ -123,13 +126,11 @@ function render(size, roundBg) {
       if (bgAlpha === 0 && noteAlpha === 0) {
         continue;
       }
-      // 音符盖在背景上：先背景色、再按覆盖率混合金色
-      const bgMix = bgAlpha;
       const noteMix = noteAlpha;
       const r = noteMix * GOLD[0] + (1 - noteMix) * BG[0];
       const g = noteMix * GOLD[1] + (1 - noteMix) * BG[1];
       const b = noteMix * GOLD[2] + (1 - noteMix) * BG[2];
-      const a = Math.max(bgMix, noteMix);
+      const a = Math.max(bgAlpha, noteMix);
       const idx = (py * size + px) * 4;
       rgba[idx] = Math.round(r);
       rgba[idx + 1] = Math.round(g);

@@ -6,10 +6,11 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 整体上移/左移，让音符的视觉重心落在 108x108 视口正中（原来是偏下偏右的） -->
+    <!-- 整体上移，让音符的视觉重心落在 108x108 视口正中。
+         水平方向不需要位移：把描边宽度也算进去后，墨迹范围是 x∈[32.6,75.8]，
+         中心 54.2，本来就已经在正中（上一版多左移了 2.95，才显得偏左）。 -->
     <group
-        android:translateX="-2.95"
-        android:translateY="-4.9">
+        android:translateY="-4.7">
 
     <!-- 符干 + 符尾 -->
     <path

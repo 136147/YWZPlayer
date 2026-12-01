@@ -7,6 +7,8 @@ import type {RootStackParamList} from '../navigation/types';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import arrowBackIcon from '../assets/icons/arrow_back.png';
+import queueMusicIcon from '../assets/icons/queue_music.png';
 import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
@@ -36,7 +38,7 @@ export function QueueScreen({navigation}: Props) {
   return (
     <Screen>
       <View style={styles.header}>
-        <IconButton label="‹" onPress={() => navigation.goBack()} size={40} />
+        <IconButton icon={arrowBackIcon} onPress={() => navigation.goBack()} size={40} />
         <View style={{flex: 1}}>
           <Text style={{color: colors.text, fontSize: fs(18), fontWeight: '800'}}>
             播放队列
@@ -65,7 +67,7 @@ export function QueueScreen({navigation}: Props) {
 
       {queue.length === 0 ? (
         <EmptyState
-          icon="☰"
+          icon={queueMusicIcon}
           title="队列是空的"
           description="从首页、搜索或歌单里点一首歌就开始播放，之后这里会显示播放顺序。"
         />

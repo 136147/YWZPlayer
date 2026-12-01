@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Animated, StatusBar, StyleSheet, Text, View} from 'react-native';
+import {Animated, StatusBar, StyleSheet, View, type ImageSourcePropType} from 'react-native';
 import {
   DarkTheme,
   NavigationContainer,
@@ -21,6 +21,11 @@ import {LibraryProvider, useLibrary} from './state/LibraryContext';
 import {PlayerProvider} from './state/PlayerContext';
 import {ThemeProvider, isLightTheme, useTheme} from './theme/theme';
 import {MiniPlayer} from './components/MiniPlayer';
+import {IconImage} from './components/Common';
+import homeIcon from './assets/icons/home.png';
+import searchIcon from './assets/icons/search.png';
+import libraryMusicIcon from './assets/icons/library_music.png';
+import settingsIcon from './assets/icons/settings.png';
 import {BootSplash, SPLASH_BACKGROUND} from './components/BootSplash';
 import {BackExitGuard, LaunchJump} from './components/AppBehaviors';
 import {navigationRef} from './navigation/navigationRef';
@@ -38,11 +43,13 @@ import {FoldersScreen} from './screens/FoldersScreen';
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
 
-const TAB_ICONS: Record<keyof TabParamList, string> = {
-  Home: '♪',
-  Search: '⌕',
-  Playlists: '≡',
-  Settings: '⚙',
+// Tab 图标与播放页/列表统一使用归一化后的 Material PNG：同一墨迹面积、同一 24dp 盒子，
+// 不再用 ♪ ⌕ ≡ ⚙ 这类字体字形（字宽、字重、基线各不相同，和下方文字对不齐）。
+const TAB_ICONS: Record<keyof TabParamList, ImageSourcePropType> = {
+  Home: homeIcon,
+  Search: searchIcon,
+  Playlists: libraryMusicIcon,
+  Settings: settingsIcon,
 };
 
 const TAB_LABELS: Record<keyof TabParamList, string> = {
@@ -87,14 +94,12 @@ function Tabs() {
         tabBarLabel: TAB_LABELS[route.name],
         tabBarLabelStyle: {fontSize: fs(10), fontWeight: '600'},
         tabBarIcon: ({color, focused}) => (
-          <Text
-            style={{
-              color,
-              fontSize: fs(18),
-              opacity: focused ? 1 : 0.85,
-            }}>
-            {TAB_ICONS[route.name]}
-          </Text>
+          <IconImage
+            source={TAB_ICONS[route.name]}
+            size={24}
+            color={color}
+            style={{opacity: focused ? 1 : 0.85}}
+          />
         ),
       })}>
       <Tab.Screen name="Home" component={HomeScreen} />

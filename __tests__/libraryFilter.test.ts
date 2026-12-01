@@ -99,4 +99,19 @@ describe('libraryFilter', () => {
     expect(rec && rec.suspectedRecording).toBe(true);
     expect(rec && rec.enabled).toBe(false);
   });
+
+  test('手动排除后目录仍保留在列表，且能再打开', () => {
+    const songs = [song('/storage/emulated/0/Music/a.mp3')];
+    const off = collectDirs(
+      songs,
+      settings({excludedDirs: ['/storage/emulated/0/Music']}),
+    );
+    expect(off).toHaveLength(1);
+    expect(off[0].enabled).toBe(false);
+    const on = collectDirs(
+      songs,
+      settings({includedDirs: ['/storage/emulated/0/Music']}),
+    );
+    expect(on[0].enabled).toBe(true);
+  });
 });

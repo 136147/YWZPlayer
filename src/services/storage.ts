@@ -17,6 +17,7 @@ export const STORAGE_KEYS = {
   playback: 'ywzplayer:playback:v1',
   lastScan: 'ywzplayer:lastScan:v1',
   dirs: 'ywzplayer:dirs:v1',
+  rawSongs: 'ywzplayer:rawsongs:v1',
 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -336,6 +337,15 @@ export async function loadLibrary(): Promise<PersistedLibrary> {
 }
 
 export const saveSongs = (songs: Song[]) => writeJson(STORAGE_KEYS.songs, songs);
+
+/** 上次扫描的完整结果（未按文件夹/录音过滤），供「文件夹管理」随时重算收录范围 */
+export async function loadRawSongs(): Promise<Song[]> {
+  const songs = await readJson<Song[]>(STORAGE_KEYS.rawSongs, []);
+  return Array.isArray(songs) ? songs : [];
+}
+
+export const saveRawSongs = (songs: Song[]) =>
+  writeJson(STORAGE_KEYS.rawSongs, songs);
 export const savePlaylists = (playlists: Playlist[]) =>
   writeJson(STORAGE_KEYS.playlists, playlists);
 export const saveFavorites = (ids: string[]) =>

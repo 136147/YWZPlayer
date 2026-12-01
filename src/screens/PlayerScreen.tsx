@@ -27,6 +27,10 @@ import lyricsIcon from '../assets/icons/lyrics.png';
 import playlistAddIcon from '../assets/icons/playlist_add.png';
 import queueMusicIcon from '../assets/icons/queue_music.png';
 import sleepIcon from '../assets/icons/sleep.png';
+import arrowBackIcon from '../assets/icons/arrow_back.png';
+import homeIcon from '../assets/icons/home.png';
+import skipPrevIcon from '../assets/icons/skip_previous.png';
+import skipNextIcon from '../assets/icons/skip_next.png';
 import {SeekBar} from '../components/SeekBar';
 import {PlaylistPickerModal} from '../components/Modals';
 import {SleepTimerModal} from '../components/SleepTimerModal';
@@ -74,7 +78,7 @@ export function PlayerScreen({navigation}: Props) {
     return (
       <Screen>
         <View style={styles.header}>
-          <IconButton label="‹" onPress={() => navigation.goBack()} size={40} />
+          <IconButton icon={arrowBackIcon} onPress={() => navigation.goBack()} size={40} />
           <Text style={{color: colors.text, fontSize: fs(15), fontWeight: '700'}}>
             正在播放
           </Text>
@@ -162,7 +166,6 @@ export function PlayerScreen({navigation}: Props) {
     const nextMode =
       PLAY_MODE_CYCLE[(PLAY_MODE_CYCLE.indexOf(playMode) + 1) % PLAY_MODE_CYCLE.length];
     setPlayMode(nextMode);
-    ToastAndroid.show(`播放模式：${PLAY_MODE_LABELS[nextMode]}`, ToastAndroid.SHORT);
   };
 
   const controls = (
@@ -183,18 +186,18 @@ export function PlayerScreen({navigation}: Props) {
             <OrderIcon size={30} color={colors.textDim} />
           )}
         </Pressable>
-        <IconButton label="⏮" size={48} color={colors.text} onPress={prev} />
+        <IconButton icon={skipPrevIcon} size={48} color={colors.text} onPress={prev} />
       </View>
       <PlayPauseButton playing={isPlaying} onPress={togglePlay} size={66} />
       <View style={[styles.controlsSide, {paddingLeft: ss(10)}]}>
         <IconButton
-          label="⏭"
+          icon={skipNextIcon}
           size={48}
           color={colors.text}
           onPress={() => next()}
         />
         <IconButton
-          label="≡"
+          icon={queueMusicIcon}
           size={44}
           color={colors.textDim}
           onPress={() => navigation.navigate('Queue')}
@@ -272,7 +275,7 @@ export function PlayerScreen({navigation}: Props) {
   return (
     <Screen>
       <View style={styles.header}>
-        <IconButton label="‹" onPress={() => navigation.goBack()} size={40} />
+        <IconButton icon={arrowBackIcon} onPress={() => navigation.goBack()} size={40} />
         <Text style={{color: colors.text, fontSize: fs(14), fontWeight: '700'}}>
           正在播放
         </Text>
@@ -281,7 +284,7 @@ export function PlayerScreen({navigation}: Props) {
           onPress={() => navigation.popToTop()}
           hitSlop={10}
           style={styles.homeButton}>
-          <Text style={{color: colors.textDim, fontSize: fs(19)}}>⌂</Text>
+          <IconImage source={homeIcon} size={24} color={colors.textDim} />
         </Pressable>
       </View>
 

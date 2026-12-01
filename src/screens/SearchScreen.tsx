@@ -10,6 +10,7 @@ import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EmptyState, Screen} from '../components/Common';
+import searchIcon from '../assets/icons/search.png';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {
@@ -82,7 +83,7 @@ export function SearchScreen() {
       </View>
       {results.length === 0 ? (
         <EmptyState
-          icon="⌕"
+          icon={searchIcon}
           title={query ? '没有找到匹配的歌曲' : '曲库为空'}
           description={
             query

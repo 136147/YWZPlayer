@@ -20,6 +20,7 @@ import {
   createPlaylistRecord,
   DEFAULT_SETTINGS,
   loadLibrary,
+  loadRawSongs,
   normalizeSongIds,
   removeSongFromPlaylistRecord,
   renamePlaylistRecord,
@@ -28,6 +29,7 @@ import {
   saveFavorites,
   saveLastScan,
   savePlaylists,
+  saveRawSongs,
   saveSettings,
   saveSongs,
   sortSongs,
@@ -108,12 +110,15 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       if (!alive) {
         return;
       }
+      // 原始扫描结果优先；旧版本没有原始数据时退回已保存曲库（至少能开关当前可见的目录）
+      const rawSongs = await loadRawSongs();
+      rawSongsRef.current = rawSongs.length ? rawSongs : persisted.songs;
       setSongs(persisted.songs);
       setPlaylists(persisted.playlists);
       setFavorites(persisted.favorites);
       setSettings(persisted.settings);
       setLastScan(persisted.lastScan);
-      setDirs(persisted.dirs);
+      setDirs(collectDirs(rawSongsRef.current, persisted.settings));
       hydratedRef.current = true;
       setHydrated(true);
       const permission = await getPermissionStatus();
@@ -209,6 +214,7 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       const latest = settingsRef.current;
       // 原始结果留存：文件夹开关 / 「自动排除录音」切换时即时重算，不必重新扫盘
       rawSongsRef.current = result.songs;
+      saveRawSongs(result.songs);
       const scannedDirs = collectDirs(result.songs, latest);
       setDirs(scannedDirs);
       setSongs(previous => {

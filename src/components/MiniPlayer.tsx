@@ -6,7 +6,11 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
 import type {RootStackParamList} from '../navigation/types';
-import {Cover} from './Common';
+import {Cover, IconImage} from './Common';
+import skipPrevIcon from '../assets/icons/skip_previous.png';
+import skipNextIcon from '../assets/icons/skip_next.png';
+import playArrowIcon from '../assets/icons/play_arrow.png';
+import pauseIcon from '../assets/icons/pause.png';
 
 export function MiniPlayer() {
   const navigation =
@@ -67,7 +71,7 @@ export function MiniPlayer() {
             prev();
           }}
           style={styles.control}>
-          <Text style={{color: colors.text, fontSize: fs(17)}}>⏮</Text>
+          <IconImage source={skipPrevIcon} size={24} color={colors.text} />
         </Pressable>
         <Pressable
           hitSlop={10}
@@ -76,9 +80,11 @@ export function MiniPlayer() {
             togglePlay();
           }}
           style={styles.control}>
-          <Text style={{color: colors.accent, fontSize: fs(22)}}>
-            {isPlaying ? '⏸' : '▶'}
-          </Text>
+          <IconImage
+            source={isPlaying ? pauseIcon : playArrowIcon}
+            size={26}
+            color={colors.accent}
+          />
         </Pressable>
         <Pressable
           hitSlop={10}
@@ -87,7 +93,7 @@ export function MiniPlayer() {
             next();
           }}
           style={styles.control}>
-          <Text style={{color: colors.text, fontSize: fs(17)}}>⏭</Text>
+          <IconImage source={skipNextIcon} size={24} color={colors.text} />
         </Pressable>
       </View>
     </Pressable>

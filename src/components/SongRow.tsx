@@ -4,6 +4,13 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 import type {Song} from '../types';
 import {useTheme} from '../theme/theme';
 import {formatDuration} from '../utils/format';
+import playArrowIcon from '../assets/icons/play_arrow.png';
+import pauseIcon from '../assets/icons/pause.png';
+import musicNoteIcon from '../assets/icons/music_note.png';
+import heartFilledIcon from '../assets/icons/heart_filled.png';
+import heartOutlineIcon from '../assets/icons/heart_outline.png';
+import moreHorizIcon from '../assets/icons/more_horiz.png';
+import {IconImage} from './Common';
 
 interface SongRowProps {
   song: Song;
@@ -43,15 +50,17 @@ export function SongRow({
       ]}>
       <View style={styles.leading}>
         {active ? (
-          <Text style={{color: colors.accent, fontSize: fs(12)}}>
-            {playing ? '▶' : '❚❚'}
-          </Text>
+          <IconImage
+            source={playing ? playArrowIcon : pauseIcon}
+            size={14}
+            color={colors.accent}
+          />
         ) : showIndex && index != null ? (
           <Text style={{color: colors.textFaint, fontSize: fs(11)}}>
             {String(index + 1).padStart(2, '0')}
           </Text>
         ) : (
-          <Text style={{color: colors.textFaint, fontSize: fs(12)}}>♪</Text>
+          <IconImage source={musicNoteIcon} size={14} color={colors.textFaint} />
         )}
       </View>
       <View style={styles.middle}>
@@ -86,18 +95,16 @@ export function SongRow({
       </Text>
       {onToggleFavorite ? (
         <Pressable onPress={onToggleFavorite} hitSlop={8} style={styles.action}>
-          <Text
-            style={{
-              color: favorite ? colors.accent : colors.textFaint,
-              fontSize: fs(15),
-            }}>
-            {favorite ? '♥' : '♡'}
-          </Text>
+          <IconImage
+            source={favorite ? heartFilledIcon : heartOutlineIcon}
+            size={20}
+            color={favorite ? colors.accent : colors.textFaint}
+          />
         </Pressable>
       ) : null}
       {onMore ? (
         <Pressable onPress={onMore} hitSlop={8} style={styles.action}>
-          <Text style={{color: colors.textDim, fontSize: fs(15)}}>⋯</Text>
+          <IconImage source={moreHorizIcon} size={20} color={colors.textDim} />
         </Pressable>
       ) : null}
     </Pressable>

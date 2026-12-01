@@ -8,7 +8,11 @@ import {useLibrary} from '../state/LibraryContext';
 import {useTheme} from '../theme/theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {formatCount} from '../utils/format';
-import {EmptyState, Screen} from '../components/Common';
+import {IconImage, EmptyState, Screen} from '../components/Common';
+import addIcon from '../assets/icons/add.png';
+import musicNoteIcon from '../assets/icons/music_note.png';
+import chevronRightIcon from '../assets/icons/chevron_right.png';
+import libraryMusicIcon from '../assets/icons/library_music.png';
 import {ActionSheetModal, NamePromptModal} from '../components/Modals';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Tabs'>;
@@ -38,15 +42,24 @@ export function PlaylistsScreen({navigation}: any) {
             styles.newButton,
             {backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1},
           ]}>
-          <Text style={{color: '#1A1A1A', fontWeight: '800', fontSize: fs(13)}}>
-            ＋ 新建歌单
-          </Text>
+          <View style={{flexDirection: 'row', alignItems: 'center'}}>
+            <IconImage source={addIcon} size={18} color="#1A1A1A" />
+            <Text
+              style={{
+                color: '#1A1A1A',
+                fontWeight: '800',
+                fontSize: fs(13),
+                marginLeft: 4,
+              }}>
+              新建歌单
+            </Text>
+          </View>
         </Pressable>
       </View>
 
       {playlists.length === 0 ? (
         <EmptyState
-          icon="≡"
+          icon={libraryMusicIcon}
           title="还没有歌单"
           description="把喜欢的歌整理成歌单，方便按场景播放。长按歌单可以重命名或删除。"
           actionLabel="新建歌单"
@@ -76,7 +89,7 @@ export function PlaylistsScreen({navigation}: any) {
                   styles.playlistCover,
                   {backgroundColor: colors.surfaceAlt, borderColor: colors.border},
                 ]}>
-                <Text style={{color: colors.accent, fontSize: fs(20)}}>♪</Text>
+                <IconImage source={musicNoteIcon} size={24} color={colors.accent} />
               </View>
               <View style={{flex: 1}}>
                 <Text
@@ -88,7 +101,7 @@ export function PlaylistsScreen({navigation}: any) {
                   {formatCount(item.songIds.length)} 首歌曲
                 </Text>
               </View>
-              <Text style={{color: colors.textFaint, fontSize: fs(18)}}>›</Text>
+              <IconImage source={chevronRightIcon} size={24} color={colors.textFaint} />
             </Pressable>
           )}
         />
