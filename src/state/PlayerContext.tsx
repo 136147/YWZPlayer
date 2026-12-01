@@ -194,6 +194,18 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
     setIsPlaying(previous => !previous);
   }, [queue.length]);
 
+  const seekTo = useCallback((ms: number) => {
+    const clamped = Math.max(0, ms);
+    setPositionMs(clamped);
+    const video = videoRef.current;
+    if (video) {
+      video.seek(clamped / 1000);
+      pendingSeekRef.current = null;
+    } else {
+      pendingSeekRef.current = clamped;
+    }
+  }, []);
+
   const next = useCallback(
     (auto: boolean = false) => {
       if (order.length === 0) {
@@ -207,8 +219,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       }
       if (pos === orderPos) {
         // 单曲循环：回到开头
-        pendingSeekRef.current = 0;
-        setPositionMs(0);
+        seekTo(0);
         setIsPlaying(true);
         return;
       }
@@ -216,33 +227,23 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       setPositionMs(0);
       setIsPlaying(true);
     },
-    [durationMs, order.length, orderPos, repeat],
+    [durationMs, order.length, orderPos, repeat, seekTo],
   );
 
   const prev = useCallback(() => {
     if (order.length === 0) {
       return;
     }
-    if (positionMs > 3000) {
-      // 播放超过 3 秒：回到本曲开头（与主流播放器一致）
-      pendingSeekRef.current = 0;
-      setPositionMs(0);
-      return;
-    }
     const pos = prevOrderPosition(order.length, orderPos, repeat);
-    if (pos < 0 || pos === orderPos) {
+    if (pos === orderPos) {
+      // 列表头部且非循环：回到本曲开头
+      seekTo(0);
       return;
     }
     setOrderPos(pos);
     setPositionMs(0);
     setIsPlaying(true);
-  }, [order.length, orderPos, positionMs, repeat]);
-
-  const seekTo = useCallback((ms: number) => {
-    const clamped = Math.max(0, ms);
-    pendingSeekRef.current = clamped;
-    setPositionMs(clamped);
-  }, []);
+  }, [order.length, orderPos, repeat, seekTo]);
 
   /** 四合一播放模式：把随机/顺序/循环/单曲循环收敛成一个入口 */
   const setPlayMode = useCallback(

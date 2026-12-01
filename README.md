@@ -96,6 +96,15 @@ npm start            # Metro
 npm run android      # 安装 debug 包
 ```
 
+### 版本规则
+
+每次改动后执行 `npm run version:bump`，版本号从末位开始 +1，某一位到 10 时向前进位（例如 `1.0.10` → `1.1.0`），同时 `versionCode` 自动 +1：
+
+```bash
+npm run version:bump   # 1.0.1 → 1.0.2 → ... → 1.0.10 → 1.1.0
+npm run build:android
+```
+
 ## Android 权限说明
 
 | 权限 | 用途 |

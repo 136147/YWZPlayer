@@ -37,15 +37,22 @@ export function SeekBar({
     setDragMs(value);
   }, []);
 
+  // PanResponder 只创建一次，必须用 ref 读取最新的时长/回调，否则闭包里永远是首次渲染的值
+  const durationRef = useRef(durationMs);
+  durationRef.current = durationMs;
+  const onSeekRef = useRef(onSeek);
+  onSeekRef.current = onSeek;
+
   const updateFromX = useCallback(
     (x: number) => {
-      if (durationMs <= 0) {
+      const total = durationRef.current;
+      if (total <= 0) {
         return;
       }
       const ratio = Math.min(1, Math.max(0, x / widthRef.current));
-      setDrag(Math.round(ratio * durationMs));
+      setDrag(Math.round(ratio * total));
     },
-    [durationMs, setDrag],
+    [setDrag],
   );
 
   const responder = useRef(
@@ -61,7 +68,7 @@ export function SeekBar({
       onPanResponderRelease: () => {
         const target = dragRef.current;
         if (target != null) {
-          onSeek(target);
+          onSeekRef.current(target);
         }
         setDrag(null);
       },

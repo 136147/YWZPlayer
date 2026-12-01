@@ -1,6 +1,6 @@
 {
   "name": "YWZPlayer",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
@@ -8,6 +8,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "jest",
+    "version:bump": "node scripts/bump-version.mjs",
     "build:android": "cd android && ./gradlew assembleRelease"
   },
   "dependencies": {
