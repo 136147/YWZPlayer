@@ -1,18 +1,21 @@
-import {useCallback, useRef} from 'react';
+import {useEffect, useRef} from 'react';
 import type {FlatList} from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import {useIsFocused} from '@react-navigation/native';
 
 import type {Song} from '../types';
 
 /**
  * 进入 / 返回带播放列表的界面时，自动把「正在播放的那首歌」滚进视野。
  *
- * 用户要求：队列页、首页、收藏、歌单等所有列表界面，打开或从播放页返回时都要定位到当前歌曲。
- * 这里用 useFocusEffect：只在界面真正获得焦点（或当前歌曲变了）时滚一次，
- * 不干扰用户在列表里的手动滚动；目标排在最前面两行时直接不动（本来就在顶部）。
+ * 用户要求：队列页、首页、收藏、歌单等所有列表界面都要定位到当前歌曲，
+ * 但**不要在切换页面时看到滚动**——所以：
+ * - 界面不可见（被切走 / 在播放页后面）期间，歌曲变了就"后台"滚好，
+ *   等用户切回来时列表已经在正确位置，看不到任何滚动动作；
+ * - 界面可见时仍兜底滚一次（数据晚到、后台那次没滚成时生效）；
+ * - 同一首歌只处理一次：来回切页不再重复滚动（用户反馈的"闪动跳转"）。
  *
  * 注意 data 存进 ref：列表数组常常每次渲染都是新引用，若放进 deps，
- * useFocusEffect 会在每次重渲染时重跑，把用户刚滚到的位置又拽回当前歌曲。
+ * effect 会在每次重渲染时重跑，把用户刚滚到的位置又拽回当前歌曲。
  */
 export function useAutoScrollToCurrent<T extends {id: string}>(
   listRef: React.RefObject<FlatList<T> | null>,
@@ -22,31 +25,44 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
 ) {
   const dataRef = useRef(data);
   dataRef.current = data;
-  // 记住上一次已经定位过的歌曲：同一首歌再次获得焦点时不再重复滚动。
-  // 用户反馈：在主页/搜索/队列之间来回切页时，列表每次都被拽到当前歌曲，视觉上"闪动跳转"很明显。
-  const lastScrolledIdRef = useRef<string | undefined>(undefined);
+  const lastDoneRef = useRef<string | undefined>(undefined);
+  const isFocused = useIsFocused();
+  const length = data.length;
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!currentSongId || lastScrolledIdRef.current === currentSongId) {
-        return;
-      }
-      const list = dataRef.current;
-      if (list.length === 0) {
-        return;
-      }
-      const index = list.findIndex(song => song.id === currentSongId);
-      if (index <= 1) {
-        return;
-      }
-      // 等一帧让列表完成布局，否则首帧 scrollToIndex 可能拿到 0 高度
+  useEffect(() => {
+    if (!currentSongId || lastDoneRef.current === currentSongId) {
+      return;
+    }
+    const list = dataRef.current;
+    if (list.length === 0) {
+      return;
+    }
+    const index = list.findIndex(song => song.id === currentSongId);
+    if (index <= 1) {
+      lastDoneRef.current = currentSongId;
+      return;
+    }
+
+    const scroll = () => {
+      listRef.current?.scrollToIndex({index, animated: false, viewPosition});
+    };
+
+    if (!isFocused) {
+      // 后台定位：界面不可见时直接滚，切回来看不到滚动过程
       const timer = setTimeout(() => {
-        lastScrolledIdRef.current = currentSongId;
-        listRef.current?.scrollToIndex({index, animated: false, viewPosition});
-      }, 80);
+        scroll();
+        lastDoneRef.current = currentSongId;
+      }, 300);
       return () => clearTimeout(timer);
-    }, [currentSongId, listRef, viewPosition]),
-  );
+    }
+
+    // 可见时兜底：等一帧让列表完成布局
+    const timer = setTimeout(() => {
+      scroll();
+      lastDoneRef.current = currentSongId;
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [currentSongId, isFocused, length, listRef, viewPosition]);
 }
 
 /**

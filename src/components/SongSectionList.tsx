@@ -1,6 +1,6 @@
-import React, {useCallback, useMemo, useRef} from 'react';
+import React, {useEffect, useMemo, useRef} from 'react';
 import {SectionList, StyleSheet, Text, View} from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
+import {useIsFocused} from '@react-navigation/native';
 
 import type {Song} from '../types';
 import {useTheme} from '../theme/theme';
@@ -57,45 +57,46 @@ export function SongSectionList({
   // 分组结果放进 ref：songs 常常每帧都是新数组，进 deps 会让 focus 定位反复重跑
   const groupedRef = useRef(grouped);
   groupedRef.current = grouped;
-  // 同一首歌只在首次进入时定位一次；来回切页不再重复滚动（用户反馈"闪动跳转"）
+  // 同一首歌只定位一次；切页时不重复滚动（用户反馈"闪动跳转"）
   const lastScrolledIdRef = useRef<string | undefined>(undefined);
+  const isFocused = useIsFocused();
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!activeSongId || lastScrolledIdRef.current === activeSongId) {
-        return;
+  useEffect(() => {
+    if (!activeSongId || lastScrolledIdRef.current === activeSongId) {
+      return;
+    }
+    const groups = groupedRef.current;
+    let sectionIndex = -1;
+    let itemIndex = -1;
+    for (let s = 0; s < groups.length; s++) {
+      const found = groups[s].data.findIndex(song => song.id === activeSongId);
+      if (found >= 0) {
+        sectionIndex = s;
+        itemIndex = found;
+        break;
       }
-      const groups = groupedRef.current;
-      let sectionIndex = -1;
-      let itemIndex = -1;
-      for (let s = 0; s < groups.length; s++) {
-        const found = groups[s].data.findIndex(song => song.id === activeSongId);
-        if (found >= 0) {
-          sectionIndex = s;
-          itemIndex = found;
-          break;
-        }
-      }
-      if (sectionIndex < 0 || (sectionIndex === 0 && itemIndex <= 1)) {
-        return;
-      }
-      const timer = setTimeout(() => {
+    }
+    if (sectionIndex < 0 || (sectionIndex === 0 && itemIndex <= 1)) {
+      return;
+    }
+    const scroll = () => {
+      try {
+        listRef.current?.scrollToLocation({
+          sectionIndex,
+          itemIndex,
+          animated: false,
+          viewPosition: 0.4,
+        });
         lastScrolledIdRef.current = activeSongId;
-        try {
-          listRef.current?.scrollToLocation({
-            sectionIndex,
-            itemIndex,
-            animated: false,
-            viewPosition: 0.4,
-          });
-        } catch {
-          // 首帧还没测量行高时会抛错，放弃这一次定位，下次 focus 再试
-          lastScrolledIdRef.current = undefined;
-        }
-      }, 80);
-      return () => clearTimeout(timer);
-    }, [activeSongId]),
-  );
+      } catch {
+        // 首帧还没测量行高时会抛错，放弃这一次定位，下次再试
+        lastScrolledIdRef.current = undefined;
+      }
+    };
+    // 不可见时后台滚好，切回来时列表已经就位，看不到滚动
+    const timer = setTimeout(scroll, isFocused ? 80 : 300);
+    return () => clearTimeout(timer);
+  }, [activeSongId, isFocused, grouped.length]);
 
   return (
     <View style={styles.wrap}>
