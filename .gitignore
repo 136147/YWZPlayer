@@ -38,9 +38,5 @@ coverage/
 android/build/reports/
 .metro-health-check*
 
-# ���� �ֿ��ڲ��ű��ز��������������APK �� *.apk ���ԣ� ����
-Today.mp3
-����Ѹ-Ϧ�����޺�.mp3
-
+# ── 本地音频与打包产物（不入库） ──────────────────────
 *.mp3
-
