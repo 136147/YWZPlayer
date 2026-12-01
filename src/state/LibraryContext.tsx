@@ -152,11 +152,17 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
     applyOrientation(settings.orientation);
   }, [settings.orientation]);
 
-  // 曲库 / 歌单 / 收藏 落盘
+  // 曲库 / 歌单 / 收藏 落盘。曲库动辄几千首（JSON 数 MB），JSON.stringify 发生在
+  // JS 线程上；扫描刚结束时立刻落盘会让「切底部 Tab」明显发顿。这里延后 800ms 合并写入，
+  // 用户连续操作（扫描→切 Tab）时只写最后一次。
   useEffect(() => {
-    if (hydratedRef.current) {
-      saveSongs(songs);
+    if (!hydratedRef.current) {
+      return;
     }
+    const timer = setTimeout(() => {
+      saveSongs(songs);
+    }, 800);
+    return () => clearTimeout(timer);
   }, [songs]);
   useEffect(() => {
     if (hydratedRef.current) {

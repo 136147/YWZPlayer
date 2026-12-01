@@ -6,16 +6,19 @@ import type {Song} from '../types';
 /**
  * 进入 / 返回带播放列表的界面时，自动把「正在播放的那首歌」滚进视野。
  *
- * 用户要求（v1.1.22）：
+ * 用户要求（v1.1.22 / v1.1.24）：
  * - 列表**第一次显示时就已经在正确位置**，不许看到它自己滚过去；
+ * - 切换歌曲后必须能定位到新歌（1.1.22 有个 bug：列表数据还没到 / 找不到这首歌时
+ *   就把这首歌标记成"已定位"，等数据到了反而再也不定位了）；
  * - 切换页面、返回页面都不许出现滚动动作。
  *
  * 实现：定位在列表隐藏（opacity 0）状态下完成——`scrollToIndex({animated: false})`
  * 是瞬间跳位，用户看不到过程；跳完再通过 `onPositioned` 通知界面淡入显示。
  * 由于列表一直参与布局，隐藏期间也能正常测量行高。
  *
- * 注意 data 存进 ref：列表数组常常每次渲染都是新引用，若放进 deps，
- * effect 会在每次重渲染时重跑，把用户刚滚到的位置又拽回当前歌曲。
+ * 目标歌在很后面时，FlatList 还没测量到那一行，第一次 scrollToIndex 会走
+ * `onScrollToIndexFailed` 兜底；这里再补两次重试（300ms / 600ms），确认稳住
+ * 之后才叫界面显示，避免"先露出来、再自己跳过去"的观感。
  */
 export function useAutoScrollToCurrent<T extends {id: string}>(
   listRef: React.RefObject<FlatList<T> | null>,
@@ -42,11 +45,13 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
       return;
     }
     const list = dataRef.current;
-    if (list.length === 0) {
+    const index = list.findIndex(song => song.id === currentSongId);
+    if (index < 0) {
+      // 曲库/搜索结果里还没有这首歌（数据可能稍后才到）：
+      // 先放行显示，但**不要**标记已定位，否则数据到了也不会再滚。
       onPositioned?.();
       return;
     }
-    const index = list.findIndex(song => song.id === currentSongId);
     if (index <= 1) {
       // 前两行本来就在视野里，不需要滚，直接放行显示。
       lastDoneRef.current = currentSongId;
@@ -54,14 +59,23 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
       return;
     }
 
-    // 等一帧让列表完成布局，然后瞬间跳位；跳位稍后再通知显示，
-    // 给 scrollToIndex 失败兜底（makeScrollToIndexFailed）留出重试时间。
-    const timer = setTimeout(() => {
-      listRef.current?.scrollToIndex({index, animated: false, viewPosition});
-      lastDoneRef.current = currentSongId;
-      setTimeout(() => onPositioned?.(), 120);
-    }, 60);
-    return () => clearTimeout(timer);
+    lastDoneRef.current = currentSongId;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const scroll = () => {
+      try {
+        listRef.current?.scrollToIndex({index, animated: false, viewPosition});
+      } catch {
+        // 兜底交给 makeScrollToIndexFailed
+      }
+    };
+    // 三次尝试：等布局 → 等兜底跳位后行被测量 → 再确认一次
+    timers.push(setTimeout(scroll, 60));
+    timers.push(setTimeout(scroll, 300));
+    timers.push(setTimeout(scroll, 600));
+    timers.push(setTimeout(() => onPositioned?.(), 700));
+    return () => {
+      timers.forEach(clearTimeout);
+    };
   }, [currentSongId, length, listRef, viewPosition, onPositioned, resetKey]);
 }
 

@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import {AppState, BackHandler, ToastAndroid} from 'react-native';
+import {AppState, BackHandler, NativeModules, ToastAndroid} from 'react-native';
 
 import {navigationRef} from '../navigation/navigationRef';
 
@@ -7,8 +7,43 @@ const EXIT_WINDOW_MS = 2000;
 const EXIT_MESSAGE = '再按一次退出 YWZPlayer';
 /** 直接展示首页的根路由名（含 Tabs 锚点、导航未就绪时的兜底）。 */
 const HOME_ROUTES = new Set(['Home', 'Tabs', 'Library']);
-/** 非首页的 Tab 页：按返回先切回首页，不退出。 */
-const SECONDARY_TAB_ROUTES = new Set(['Search', 'Playlists', 'Settings', 'Folders']);
+/**
+ * 非首页的 Tab 页：按返回先切回首页，不退出。
+ * 注意：Folders（文件夹管理）是**根栈二级页**，不是 Tab，绝不能放进这里——
+ * 之前放进来导致「设置 → 文件夹管理 → 侧滑返回」被跳成首页（用户反馈）。
+ */
+const SECONDARY_TAB_ROUTES = new Set(['Search', 'Playlists', 'Settings']);
+
+interface NativeBackBridge {
+  setAtRootTab?: (atRoot: boolean) => void;
+}
+
+/**
+ * 把「当前是否停在根 Tab」同步给原生：MainActivity 用它在根页做两次返回退出，
+ * 即使 JS 的 BackHandler 事件被系统吞掉（RN 0.8x 预测式返回的已知缺陷）也能退出。
+ */
+function syncNativeRoot(atRoot: boolean): void {
+  try {
+    const scanner = NativeModules.MusicScanner as NativeBackBridge | undefined;
+    scanner?.setAtRootTab?.(atRoot);
+  } catch {
+    // 原生模块缺失（iOS / 单测环境）时忽略
+  }
+}
+
+function isRootRoute(routeName: string | undefined): boolean {
+  return !routeName || HOME_ROUTES.has(routeName);
+}
+
+/** 根栈深度：> 1 说明压着二级页（文件夹管理/播放页/队列…），返回应交给 native-stack 出栈。 */
+function stackDepth(): number {
+  if (!navigationRef.isReady()) {
+    return 0;
+  }
+  const state = navigationRef.getRootState();
+  const routes = (state as {routes?: unknown[]} | undefined)?.routes;
+  return Array.isArray(routes) ? routes.length : 0;
+}
 
 /**
  * 「再按一次退出」的状态放在模块级变量里，而不是组件 ref：
@@ -64,8 +99,11 @@ export function useAndroidBackGuard(): void {
   useEffect(() => {
     let lastRoute = currentRouteName();
 
+    syncNativeRoot(isRootRoute(lastRoute));
+
     const stateSub = navigationRef.addListener('state', () => {
       const name = currentRouteName();
+      syncNativeRoot(isRootRoute(name));
       if (name !== lastRoute) {
         lastRoute = name;
         resetArm();
@@ -81,7 +119,13 @@ export function useAndroidBackGuard(): void {
     const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
       const routeName = currentRouteName();
 
-      // 其它 Tab（搜索/歌单/设置/文件夹）：先切回首页，不退出
+      // 根栈上压着二级页（文件夹管理/播放页/队列/歌单详情…）：不拦截，交给 native-stack 出栈。
+      if (stackDepth() > 1) {
+        resetArm();
+        return false;
+      }
+
+      // 其它 Tab（搜索/歌单/设置）：先切回首页，不退出
       if (routeName && SECONDARY_TAB_ROUTES.has(routeName)) {
         resetArm();
         const navigate = navigationRef.navigate as unknown as (

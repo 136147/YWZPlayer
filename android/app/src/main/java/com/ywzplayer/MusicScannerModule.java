@@ -131,8 +131,34 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
     // 扫描
     // ---------------------------------------------------------------------
 
+    /** 当前是否停在根 Tab（首页）。由 JS 的 backHandling 同步，供 MainActivity 做两次返回退出。 */
+    private static volatile boolean atRootTab = false;
+
+    public static boolean isAtRootTab() {
+        return atRootTab;
+    }
+
+    @ReactMethod
+    public void setAtRootTab(boolean atRoot) {
+        atRootTab = atRoot;
+    }
+
     @ReactMethod
     public void scanAudio(ReadableMap options, Promise promise) {
+        // 扫描要逐个文件读标签/歌词（几千个文件），绝不能占住原生模块队列线程，
+        // 否则通知、方向设置等其它原生调用会排在后面，表现为切底部 Tab 卡顿。
+        Thread worker = new Thread(() -> {
+            try {
+                scanAudioInternal(options, promise);
+            } catch (Throwable error) {
+                promise.reject("SCAN_FAILED", error);
+            }
+        }, "ywzplayer-scan");
+        worker.setPriority(Thread.MIN_PRIORITY + 2);
+        worker.start();
+    }
+
+    private void scanAudioInternal(ReadableMap options, Promise promise) {
         long minDurationMs = 30000L;
         boolean detectLyrics = true;
         if (options != null) {
