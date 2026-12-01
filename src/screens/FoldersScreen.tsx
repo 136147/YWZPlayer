@@ -15,8 +15,66 @@ import {IconImage, Screen} from '../components/Common';
 import type {RootStackParamList} from '../navigation/types';
 import {useLibrary} from '../state/LibraryContext';
 import {useTheme} from '../theme/theme';
+import type {LibraryDir} from '../utils/libraryFilter';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Folders'>;
+
+interface DirRowProps {
+  dir: LibraryDir;
+  onToggle: (path: string, enabled: boolean) => void;
+}
+
+/**
+ * 单行文件夹开关。
+ * 用本地状态做「乐观更新」：点一下立刻切换，不等全局设置重算回来，
+ * 避免父级重渲染时把 Switch 拽回旧值造成一闪一闪。
+ */
+const DirRow = React.memo(function DirRow({dir, onToggle}: DirRowProps) {
+  const {colors, fs} = useTheme();
+  const [enabled, setEnabled] = React.useState(dir.enabled);
+  React.useEffect(() => {
+    setEnabled(dir.enabled);
+  }, [dir.enabled]);
+
+  return (
+    <View style={[styles.dirRow, {borderBottomColor: colors.border}]}>
+      <View style={{flex: 1, paddingRight: 12}}>
+        <View style={styles.dirTitleRow}>
+          <Text
+            numberOfLines={1}
+            style={{
+              color: enabled ? colors.text : colors.textFaint,
+              fontSize: fs(14),
+              fontWeight: '600',
+              flexShrink: 1,
+            }}>
+            {dir.name}
+          </Text>
+          {dir.suspectedRecording ? (
+            <Text
+              style={[styles.badge, {color: colors.danger, borderColor: colors.danger}]}>
+              疑似录音
+            </Text>
+          ) : null}
+        </View>
+        <Text
+          numberOfLines={1}
+          style={{color: colors.textFaint, fontSize: fs(10), marginTop: 3}}>
+          {dir.path} · {dir.count} 首
+        </Text>
+      </View>
+      <Switch
+        value={enabled}
+        onValueChange={value => {
+          setEnabled(value);
+          onToggle(dir.path, value);
+        }}
+        trackColor={{false: colors.surfaceHigh, true: colors.accentDim}}
+        thumbColor={enabled ? colors.accent : colors.textFaint}
+      />
+    </View>
+  );
+});
 
 /**
  * 文件夹管理：
@@ -34,6 +92,14 @@ export function FoldersScreen({navigation}: Props) {
   const suspectedCount = dirs.filter(
     dir => dir.suspectedRecording && !dir.enabled,
   ).length;
+
+  // 「自动排除录音」同样用本地乐观状态，避免整库重算期间 Switch 被来回拽动
+  const [excludeRecordings, setExcludeRecordings] = React.useState(
+    settings.excludeRecordings,
+  );
+  React.useEffect(() => {
+    setExcludeRecordings(settings.excludeRecordings);
+  }, [settings.excludeRecordings]);
 
   return (
     <Screen>
@@ -71,10 +137,13 @@ export function FoldersScreen({navigation}: Props) {
           </Text>
         </View>
         <Switch
-          value={settings.excludeRecordings}
-          onValueChange={value => updateSettings({excludeRecordings: value})}
+          value={excludeRecordings}
+          onValueChange={value => {
+            setExcludeRecordings(value);
+            updateSettings({excludeRecordings: value});
+          }}
           trackColor={{false: colors.surfaceHigh, true: colors.accentDim}}
-          thumbColor={settings.excludeRecordings ? colors.accent : colors.textFaint}
+          thumbColor={excludeRecordings ? colors.accent : colors.textFaint}
         />
       </View>
 
@@ -104,46 +173,7 @@ export function FoldersScreen({navigation}: Props) {
           keyExtractor={item => item.path}
           contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
           renderItem={({item}) => (
-            <View
-              style={[
-                styles.dirRow,
-                {borderBottomColor: colors.border},
-              ]}>
-              <View style={{flex: 1, paddingRight: 12}}>
-                <View style={styles.dirTitleRow}>
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      color: item.enabled ? colors.text : colors.textFaint,
-                      fontSize: fs(14),
-                      fontWeight: '600',
-                      flexShrink: 1,
-                    }}>
-                    {item.name}
-                  </Text>
-                  {item.suspectedRecording ? (
-                    <Text
-                      style={[
-                        styles.badge,
-                        {color: colors.danger, borderColor: colors.danger},
-                      ]}>
-                      疑似录音
-                    </Text>
-                  ) : null}
-                </View>
-                <Text
-                  numberOfLines={1}
-                  style={{color: colors.textFaint, fontSize: fs(10), marginTop: 3}}>
-                  {item.path} · {item.count} 首
-                </Text>
-              </View>
-              <Switch
-                value={item.enabled}
-                onValueChange={value => setDirEnabled(item.path, value)}
-                trackColor={{false: colors.surfaceHigh, true: colors.accentDim}}
-                thumbColor={item.enabled ? colors.accent : colors.textFaint}
-              />
-            </View>
+            <DirRow dir={item} onToggle={setDirEnabled} />
           )}
         />
       )}

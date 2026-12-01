@@ -269,7 +269,22 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       }
       return next;
     });
-    setDirs(collectDirs(raw, current));
+    setDirs(previous => {
+      const next = collectDirs(raw, current);
+      // 内容完全一致时复用旧数组，避免每次开关都让整个文件夹列表重渲染（Android Switch 会重新播动画）
+      const same =
+        previous.length === next.length &&
+        previous.every((dir, i) => {
+          const item = next[i];
+          return (
+            dir.path === item.path &&
+            dir.enabled === item.enabled &&
+            dir.count === item.count &&
+            dir.suspectedRecording === item.suspectedRecording
+          );
+        });
+      return same ? previous : next;
+    });
   }, [settings.excludeRecordings, settings.excludedDirs, settings.includedDirs]);
 
   const setDirEnabled = useCallback((path: string, enabled: boolean) => {
@@ -281,6 +296,13 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       const includedDirs = enabled
         ? [...previous.includedDirs.filter(dir => dir !== normalized), normalized]
         : previous.includedDirs.filter(dir => dir !== normalized);
+      // 状态没有实际变化时直接返回旧对象，避免多余的状态提交与重渲染
+      const same =
+        excludedDirs.length === previous.excludedDirs.length &&
+        includedDirs.length === previous.includedDirs.length;
+      if (same) {
+        return previous;
+      }
       return sanitizeSettings({...previous, excludedDirs, includedDirs});
     });
   }, []);
