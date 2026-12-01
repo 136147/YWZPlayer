@@ -1,0 +1,44 @@
+{
+  "name": "YWZPlayer",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "android": "react-native run-android",
+    "start": "react-native start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "build:android": "cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@react-native-async-storage/async-storage": "^2.1.2",
+    "@react-navigation/bottom-tabs": "^7",
+    "@react-navigation/native": "^7",
+    "@react-navigation/native-stack": "^7",
+    "react": "19.2.3",
+    "react-native": "0.85.3",
+    "react-native-fs": "^2.20.0",
+    "react-native-safe-area-context": "^5.7.0",
+    "react-native-screens": "^4.24.0",
+    "react-native-video": "^6.19.1"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.27.1",
+    "@babel/preset-env": "^7.27.1",
+    "@babel/runtime": "^7.27.1",
+    "@react-native-community/cli": "latest",
+    "@react-native/babel-preset": "0.85.3",
+    "@react-native/jest-preset": "^0.85.3",
+    "@react-native/metro-config": "^0.85.3",
+    "@tsconfig/react-native": "^3.0.9",
+    "@types/react": "^19.2.14",
+    "babel-jest": "^29.7.0",
+    "eslint": "^8.57.1",
+    "jest": "^29.7.0",
+    "react-test-renderer": "19.2.3",
+    "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=20.19.4"
+  }
+}

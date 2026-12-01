@@ -1,0 +1,96 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+react {
+    entryFile = file("../../index.ts")
+}
+
+// 本地播放器优先稳定：release 关闭 R8 混淆，避免原生扫描模块被裁掉
+def enableProguardInReleaseBuilds = false
+
+android {
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    namespace "com.ywzplayer"
+    defaultConfig {
+        applicationId "com.ywzplayer"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0.0"
+    }
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+        release {
+            if (project.hasProperty('YWZP_UPLOAD_STORE_FILE')) {
+                storeFile file(project.property('YWZP_UPLOAD_STORE_FILE'))
+                storePassword project.property('YWZP_UPLOAD_STORE_PASSWORD')
+                keyAlias project.property('YWZP_UPLOAD_KEY_ALIAS')
+                keyPassword project.property('YWZP_UPLOAD_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            signingConfig project.hasProperty('YWZP_UPLOAD_STORE_FILE')
+                ? signingConfigs.release
+                : signingConfigs.debug
+            minifyEnabled enableProguardInReleaseBuilds
+            shrinkResources enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+        }
+    }
+    // 按 ABI 拆分安装包：手机实际只会用到其中一个架构，体积可减少约 55%
+    splits {
+        abi {
+            enable true
+            reset()
+            include "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+            universalApk true
+        }
+    }
+    defaultConfig {
+        resConfigs "zh", "en"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled = true
+    }
+    externalNativeBuild {
+        cmake {
+            path "src/main/jni/CMakeLists.txt"
+        }
+    }
+}
+
+dependencies {
+    implementation("com.facebook.react:react-android")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // 通知栏 / 锁屏媒体控制（MediaSessionCompat + MediaStyle）
+    implementation("androidx.media:media:1.7.0")
+
+    // Autolinked library modules
+    implementation project(':react-native-async-storage_async-storage')
+    implementation project(':react-native-fs')
+    implementation project(':react-native-safe-area-context')
+    implementation project(':react-native-screens')
+    implementation project(':react-native-video')
+
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation 'org.webkit:android-jsc:+'
+    }
+}

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- YWZPlayer 图标：金色音符（108dp 视口，安全区 18~90；内容整体收进~80%，留出缩放边距） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 符干 + 符尾 -->
+    <path
+        android:pathData="M54,73 L54,44 C54,40 55.6,36.8 59.6,35.2 L66,32.6"
+        android:strokeColor="#FFB300"
+        android:strokeWidth="4.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+    <!-- 符头 -->
+    <path
+        android:pathData="M44.4,80 m-8.8,0 a8.8,7.2 0 1,1 17.6,0 a8.8,7.2 0 1,1 -17.6,0"
+        android:fillColor="#FFB300" />
+
+    <!-- 装饰弧线：播放波形 -->
+    <path
+        android:pathData="M35.6,47 C32.4,51.2 32.4,57.6 35.6,62.4"
+        android:strokeColor="#FFB300"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M72,44.4 C76.8,50.8 76.8,60 72,66.4"
+        android:strokeColor="#FFB300"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>

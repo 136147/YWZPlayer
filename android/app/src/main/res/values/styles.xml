@@ -1,0 +1,13 @@
+<resources>
+    <!-- 深色纯净主题：系统栏与窗口背景统一 #0F0F0F -->
+    <style name="Theme.YWZPlayer" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#0F0F0F</item>
+        <item name="android:colorBackground">#0F0F0F</item>
+        <item name="android:colorPrimary">#FFB300</item>
+        <item name="android:colorAccent">#FFB300</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:statusBarColor">#0F0F0F</item>
+        <item name="android:navigationBarColor">#0F0F0F</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

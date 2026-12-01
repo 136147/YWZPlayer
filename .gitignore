@@ -1,0 +1,46 @@
+# ── 依赖 ──────────────────────────────────────────────
+node_modules/
+.bundle/
+vendor/bundle/
+
+# ── 构建产物 ──────────────────────────────────────────
+android/app/build/
+android/app/.cxx/
+android/.cxx/
+android/build/
+android/.gradle/
+android/app/release/
+.gradle/
+*.apk
+*.aab
+*.hprof
+*.iml
+*.o
+*.so
+
+# ── 本地环境 / 密钥 ───────────────────────────────────
+android/local.properties
+*.keystore
+# RN 模板自带的 debug 签名（release 未配置正式签名时的回落项，需入库）
+!android/app/debug.keystore
+.env
+.env.local
+
+# ── IDE / 系统 ────────────────────────────────────────
+.vs/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ── 日志 / 报告 ───────────────────────────────────────
+*.log
+coverage/
+android/build/reports/
+.metro-health-check*
+
+# ���� �ֿ��ڲ��ű��ز��������������APK �� *.apk ���ԣ� ����
+Today.mp3
+����Ѹ-Ϧ�����޺�.mp3
+
+*.mp3
+

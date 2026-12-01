@@ -1,0 +1,112 @@
+/**
+ * YWZPlayer 数据模型
+ * 曲库来自本地 MediaStore 扫描（>30s、可解码音频、排除视频容器）。
+ */
+
+export interface Song {
+  /** MediaStore _ID */
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  albumId: string;
+  /** content://media/external/audio/albumart/{albumId} */
+  albumArtUri?: string;
+  durationMs: number;
+  /** /storage/emulated/0/Music/xxx.mp3 */
+  path: string;
+  /** content://media/external/audio/media/{id}，播放器优先使用 */
+  uri: string;
+  size: number;
+  mimeType: string;
+  ext: string;
+  addedAt: number;
+  track: number;
+  year: number;
+  /** 同目录同名 .lrc 是否存在且可读 */
+  hasLyrics?: boolean;
+  lrcPath?: string;
+}
+
+export type RepeatMode = 'off' | 'all' | 'one';
+
+/** 播放模式：随机 / 顺序 / 列表循环 / 单曲循环（四选一，不再拆分设置） */
+export type PlayMode = 'shuffle' | 'order' | 'loop' | 'one';
+
+/** 主题：石墨灰（默认）/ 曜石黑 / 午夜蓝 / 暖白 */
+export type ThemeName = 'graphite' | 'ink' | 'aurora' | 'paper';
+
+export type OrientationMode = 'auto' | 'portrait' | 'landscape';
+
+export type SortMode = 'title' | 'artist' | 'added';
+
+export interface Playlist {
+  id: string;
+  name: string;
+  songIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ScanStats {
+  total: number;
+  skippedShort: number;
+  skippedUnsupported: number;
+  skippedVideo: number;
+  skippedEmpty: number;
+  elapsedMs: number;
+  minDurationMs: number;
+}
+
+export interface ScanResult {
+  songs: Song[];
+  stats: ScanStats;
+}
+
+export interface PermissionStatus {
+  audio: boolean;
+  allFiles: boolean;
+  sdkInt: number;
+}
+
+export interface AppInfo {
+  packageName: string;
+  versionName: string;
+  versionCode: number;
+}
+
+export interface LyricLine {
+  timeMs: number;
+  text: string;
+}
+
+export interface Settings {
+  /** 启动时恢复上次队列与进度 */
+  resumeLastPlayback: boolean;
+  /** 歌词整体偏移（毫秒，正数=歌词延后） */
+  lyricOffsetMs: number;
+  orientation: OrientationMode;
+  sort: SortMode;
+  /** 睡眠定时关闭后是否暂停（默认 true） */
+  autoPauseOnSleep: boolean;
+  /** 界面主题 */
+  theme: ThemeName;
+}
+
+export interface SavedPlayback {
+  songIds: string[];
+  index: number;
+  positionMs: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  updatedAt: number;
+}
+
+/**
+ * 睡眠定时：
+ * - duration ：倒计时到点后暂停（最多 6 小时）
+ * - endOfTrack：当前歌曲播放完毕后暂停（用户要求的「是否播放完关闭」）
+ */
+export type SleepTimer =
+  | {kind: 'duration'; minutes: number; endAt: number}
+  | {kind: 'endOfTrack'; minutes: number; endAt: null};

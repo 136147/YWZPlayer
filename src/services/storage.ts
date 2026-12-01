@@ -1,0 +1,249 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import type {
+  Playlist,
+  SavedPlayback,
+  Settings,
+  Song,
+  ThemeName,
+} from '../types';
+
+export const STORAGE_KEYS = {
+  songs: 'ywzplayer:songs:v1',
+  playlists: 'ywzplayer:playlists:v1',
+  favorites: 'ywzplayer:favorites:v1',
+  settings: 'ywzplayer:settings:v1',
+  playback: 'ywzplayer:playback:v1',
+  lastScan: 'ywzplayer:lastScan:v1',
+} as const;
+
+export const DEFAULT_SETTINGS: Settings = {
+  resumeLastPlayback: true,
+  lyricOffsetMs: 0,
+  orientation: 'auto',
+  sort: 'title',
+  autoPauseOnSleep: true,
+  theme: 'graphite',
+};
+
+const THEME_VALUES: readonly ThemeName[] = ['graphite', 'ink', 'aurora', 'paper'];
+
+/** 合法的歌曲 ID 数组（去重、去空） */
+export function normalizeSongIds(input: unknown): string[] {
+  if (!Array.isArray(input)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of input) {
+    if (typeof item === 'string' && item.length > 0 && !seen.has(item)) {
+      seen.add(item);
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+export function sanitizePlaylists(input: unknown): Playlist[] {
+  if (!Array.isArray(input)) {
+    return [];
+  }
+  return input
+    .filter((raw): raw is Record<string, unknown> => !!raw && typeof raw === 'object')
+    .map((raw, index) => ({
+      id: typeof raw.id === 'string' && raw.id ? raw.id : `pl-${index}`,
+      name:
+        typeof raw.name === 'string' && raw.name.trim()
+          ? raw.name.trim()
+          : `歌单 ${index + 1}`,
+      songIds: normalizeSongIds(raw.songIds),
+      createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : Date.now(),
+      updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now(),
+    }));
+}
+
+export function sanitizeSettings(raw: unknown): Settings {
+  if (!raw || typeof raw !== 'object') {
+    return {...DEFAULT_SETTINGS};
+  }
+  const input = raw as Record<string, unknown>;
+  const orientation =
+    input.orientation === 'portrait' || input.orientation === 'landscape'
+      ? input.orientation
+      : 'auto';
+  const sort =
+    input.sort === 'artist' || input.sort === 'added' ? input.sort : 'title';
+  const offset =
+    typeof input.lyricOffsetMs === 'number' && Number.isFinite(input.lyricOffsetMs)
+      ? Math.round(input.lyricOffsetMs)
+      : 0;
+  const theme: ThemeName = THEME_VALUES.includes(input.theme as ThemeName)
+    ? (input.theme as ThemeName)
+    : DEFAULT_SETTINGS.theme;
+  return {
+    resumeLastPlayback:
+      typeof input.resumeLastPlayback === 'boolean'
+        ? input.resumeLastPlayback
+        : DEFAULT_SETTINGS.resumeLastPlayback,
+    lyricOffsetMs: Math.min(3000, Math.max(-3000, offset)),
+    orientation,
+    sort,
+    autoPauseOnSleep:
+      typeof input.autoPauseOnSleep === 'boolean'
+        ? input.autoPauseOnSleep
+        : DEFAULT_SETTINGS.autoPauseOnSleep,
+    theme,
+  };
+}
+
+export function createPlaylistRecord(
+  name: string,
+  existing: ReadonlyArray<Playlist> = [],
+  now: number = Date.now(),
+): Playlist {
+  const trimmed = name.trim() || '新建歌单';
+  let finalName = trimmed;
+  let n = 2;
+  while (existing.some(p => p.name === finalName)) {
+    finalName = `${trimmed} (${n})`;
+    n += 1;
+  }
+  return {
+    id: `pl-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    name: finalName,
+    songIds: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function addSongsToPlaylistRecord(
+  playlist: Playlist,
+  songIds: ReadonlyArray<string>,
+  now: number = Date.now(),
+): Playlist {
+  const merged = normalizeSongIds([...playlist.songIds, ...songIds]);
+  if (merged.length === playlist.songIds.length) {
+    return playlist;
+  }
+  return {...playlist, songIds: merged, updatedAt: now};
+}
+
+export function removeSongFromPlaylistRecord(
+  playlist: Playlist,
+  songId: string,
+  now: number = Date.now(),
+): Playlist {
+  if (!playlist.songIds.includes(songId)) {
+    return playlist;
+  }
+  return {
+    ...playlist,
+    songIds: playlist.songIds.filter(id => id !== songId),
+    updatedAt: now,
+  };
+}
+
+export function renamePlaylistRecord(
+  playlist: Playlist,
+  name: string,
+  now: number = Date.now(),
+): Playlist {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return playlist;
+  }
+  return {...playlist, name: trimmed, updatedAt: now};
+}
+
+export function sortSongs(songs: ReadonlyArray<Song>, sort: Settings['sort']): Song[] {
+  const list = [...songs];
+  if (sort === 'artist') {
+    list.sort(
+      (a, b) =>
+        a.artist.localeCompare(b.artist, 'zh-Hans-CN') ||
+        a.album.localeCompare(b.album, 'zh-Hans-CN') ||
+        a.track - b.track ||
+        a.title.localeCompare(b.title, 'zh-Hans-CN'),
+    );
+    return list;
+  }
+  if (sort === 'added') {
+    list.sort((a, b) => b.addedAt - a.addedAt);
+    return list;
+  }
+  list.sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN'));
+  return list;
+}
+
+async function readJson<T>(key: string, fallback: T): Promise<T> {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    if (!raw) {
+      return fallback;
+    }
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+async function writeJson(key: string, value: unknown): Promise<void> {
+  try {
+    await AsyncStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    console.warn(`[YWZPlayer] 写入 ${key} 失败`, error);
+  }
+}
+
+export interface PersistedLibrary {
+  songs: Song[];
+  playlists: Playlist[];
+  favorites: string[];
+  settings: Settings;
+  lastScan: number | null;
+}
+
+export async function loadLibrary(): Promise<PersistedLibrary> {
+  const [songs, playlists, favorites, settings, lastScan] = await Promise.all([
+    readJson<Song[]>(STORAGE_KEYS.songs, []),
+    readJson<Playlist[]>(STORAGE_KEYS.playlists, []),
+    readJson<string[]>(STORAGE_KEYS.favorites, []),
+    readJson<Settings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
+    readJson<number | null>(STORAGE_KEYS.lastScan, null),
+  ]);
+  return {
+    songs: Array.isArray(songs) ? songs : [],
+    playlists: sanitizePlaylists(playlists),
+    favorites: normalizeSongIds(favorites),
+    settings: sanitizeSettings(settings),
+    lastScan: typeof lastScan === 'number' ? lastScan : null,
+  };
+}
+
+export const saveSongs = (songs: Song[]) => writeJson(STORAGE_KEYS.songs, songs);
+export const savePlaylists = (playlists: Playlist[]) =>
+  writeJson(STORAGE_KEYS.playlists, playlists);
+export const saveFavorites = (ids: string[]) =>
+  writeJson(STORAGE_KEYS.favorites, ids);
+export const saveSettings = (settings: Settings) =>
+  writeJson(STORAGE_KEYS.settings, settings);
+export const saveLastScan = (ts: number) => writeJson(STORAGE_KEYS.lastScan, ts);
+
+export async function loadPlayback(): Promise<SavedPlayback | null> {
+  const raw = await readJson<SavedPlayback | null>(STORAGE_KEYS.playback, null);
+  if (!raw || !Array.isArray(raw.songIds) || raw.songIds.length === 0) {
+    return null;
+  }
+  return {
+    songIds: normalizeSongIds(raw.songIds),
+    index: Number.isFinite(raw.index) ? Math.max(0, raw.index) : 0,
+    positionMs: Number.isFinite(raw.positionMs) ? Math.max(0, raw.positionMs) : 0,
+    shuffle: !!raw.shuffle,
+    repeat: raw.repeat === 'all' || raw.repeat === 'one' ? raw.repeat : 'off',
+    updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now(),
+  };
+}
+
+export const savePlayback = (state: SavedPlayback) =>
+  writeJson(STORAGE_KEYS.playback, state);
