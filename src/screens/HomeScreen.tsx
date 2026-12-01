@@ -119,64 +119,68 @@ export function HomeScreen({navigation}: Props) {
       </View>
 
       <View style={styles.actions}>
-        <Pressable
-          onPress={scanLibrary}
-          disabled={scanning}
-          style={({pressed}) => [
-            styles.actionButton,
-            {
-              backgroundColor: colors.accent,
-              opacity: scanning ? 0.6 : pressed ? 0.85 : 1,
-            },
-          ]}>
-          <Text style={{color: colors.onAccent, fontWeight: '800', fontSize: fs(13)}}>
-            {scanning ? '正在扫描…' : songs.length > 0 ? '重新扫描' : '扫描本地音频'}
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => stackNavigation.navigate('Favorites')}
-          style={({pressed}) => [
-            styles.actionGhost,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}>
-          <Text style={{color: colors.text, fontWeight: '600', fontSize: fs(14)}}>
-            收藏夹
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => stackNavigation.navigate('Queue')}
-          style={({pressed}) => [
-            styles.actionGhost,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}>
-          <Text style={{color: colors.text, fontWeight: '600', fontSize: fs(14)}}>
-            播放队列
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => navigation.navigate('Search')}
-          accessibilityRole="button"
-          accessibilityLabel="搜索"
-          hitSlop={6}
-          style={({pressed}) => [
-            styles.actionGhost,
-            styles.searchButton,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}>
-          <IconImage source={searchIcon} size={18} color={colors.text} />
-        </Pressable>
+        <View style={styles.actionsRow}>
+          <Pressable
+            onPress={() => stackNavigation.navigate('Favorites')}
+            style={({pressed}) => [
+              styles.actionGhost,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}>
+            <Text style={{color: colors.text, fontWeight: '600', fontSize: fs(14)}}>
+              收藏夹
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => stackNavigation.navigate('Queue')}
+            style={({pressed}) => [
+              styles.actionGhost,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}>
+            <Text style={{color: colors.text, fontWeight: '600', fontSize: fs(14)}}>
+              播放队列
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => navigation.navigate('Search')}
+            accessibilityRole="button"
+            accessibilityLabel="搜索"
+            hitSlop={6}
+            style={({pressed}) => [
+              styles.actionGhost,
+              styles.searchButton,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}>
+            <IconImage source={searchIcon} size={18} color={colors.text} />
+          </Pressable>
+        </View>
+        <View style={styles.actionsRow}>
+          <Pressable
+            onPress={scanLibrary}
+            disabled={scanning}
+            style={({pressed}) => [
+              styles.actionButton,
+              {
+                backgroundColor: colors.accent,
+                opacity: scanning ? 0.6 : pressed ? 0.85 : 1,
+              },
+            ]}>
+            <Text style={{color: colors.onAccent, fontWeight: '800', fontSize: fs(13)}}>
+              {scanning ? '正在扫描…' : songs.length > 0 ? '重新扫描' : '扫描本地音频'}
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       {scanError ? (
@@ -360,11 +364,15 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   actions: {
-    flexDirection: 'row',
     paddingHorizontal: 20,
     marginTop: 10,
     gap: 8,
-    flexWrap: 'wrap',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
   },
   actionButton: {
     borderRadius: 999,

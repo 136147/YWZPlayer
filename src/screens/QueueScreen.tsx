@@ -1,5 +1,13 @@
-import React, {useRef, useState} from 'react';
-import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import React, {useMemo, useRef, useState} from 'react';
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
 import type {Song} from '../types';
@@ -9,7 +17,9 @@ import {useTheme} from '../theme/theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import arrowBackIcon from '../assets/icons/arrow_back.png';
 import queueMusicIcon from '../assets/icons/queue_music.png';
-import {EmptyState, IconButton, Screen} from '../components/Common';
+import searchIcon from '../assets/icons/search.png';
+import closeIcon from '../assets/icons/close.png';
+import {EmptyState, IconButton, IconImage, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {ActionSheetModal} from '../components/Modals';
@@ -19,6 +29,14 @@ import {
 } from '../components/useAutoScrollToCurrent';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Queue'>;
+
+interface QueueRow {
+  /** 歌曲 id（与 song.id 相同，供自动定位使用） */
+  id: string;
+  song: Song;
+  /** 在原始队列里的下标，播放时必须用它 */
+  index: number;
+}
 
 export function QueueScreen({navigation}: Props) {
   const {
@@ -32,8 +50,47 @@ export function QueueScreen({navigation}: Props) {
   const insets = useSafeAreaInsets();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [selected, setSelected] = useState<Song | null>(null);
-  const listRef = useRef<FlatList<Song>>(null);
-  useAutoScrollToCurrent(listRef, queue, currentSong?.id);
+  const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const listRef = useRef<FlatList<QueueRow>>(null);
+
+  const keyword = query.trim().toLowerCase();
+  const rows = useMemo<QueueRow[]>(() => {
+    const all = queue.map((song, index) => ({id: song.id, song, index}));
+    if (!keyword) {
+      return all;
+    }
+    return all.filter(({song}) =>
+      [song.title, song.artist, song.album].some(value =>
+        (value ?? '').toLowerCase().includes(keyword),
+      ),
+    );
+  }, [queue, keyword]);
+
+  useAutoScrollToCurrent(listRef, rows, currentSong?.id);
+
+  const confirmClear = () => {
+    Alert.alert(
+      '清空播放列表',
+      '清空后播放队列里的歌曲都会被移除，当前播放也会停止。确定要清空吗？',
+      [
+        {text: '取消', style: 'cancel'},
+        {
+          text: '清空',
+          style: 'destructive',
+          onPress: () => {
+            clearPlayback();
+            navigation.goBack();
+          },
+        },
+      ],
+    );
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery('');
+  };
 
   return (
     <Screen>
@@ -44,15 +101,21 @@ export function QueueScreen({navigation}: Props) {
             播放队列
           </Text>
           <Text style={{color: colors.textDim, fontSize: fs(11), marginTop: 2}}>
-            共 {queue.length} 首 · 点按切换，长按管理
+            {keyword
+              ? `${rows.length} / ${queue.length} 首 · 点按切换，长按管理`
+              : `共 ${queue.length} 首 · 点按切换，长按管理`}
           </Text>
         </View>
         {queue.length > 0 ? (
+          <IconButton
+            icon={searchIcon}
+            onPress={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+            size={38}
+          />
+        ) : null}
+        {queue.length > 0 ? (
           <Pressable
-            onPress={() => {
-              clearPlayback();
-              navigation.goBack();
-            }}
+            onPress={confirmClear}
             style={({pressed}) => [
               styles.clearButton,
               {
@@ -65,6 +128,28 @@ export function QueueScreen({navigation}: Props) {
         ) : null}
       </View>
 
+      {searchOpen ? (
+        <View
+          style={[
+            styles.searchRow,
+            {backgroundColor: colors.surface, borderColor: colors.border},
+          ]}>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            autoFocus
+            placeholder="搜索队列里的歌曲 / 歌手 / 专辑"
+            placeholderTextColor={colors.textFaint}
+            returnKeyType="search"
+            selectionColor={colors.accent}
+            style={[styles.searchInput, {color: colors.text, fontSize: fs(14)}]}
+          />
+          <Pressable onPress={closeSearch} hitSlop={8}>
+            <IconImage source={closeIcon} size={20} color={colors.textDim} />
+          </Pressable>
+        </View>
+      ) : null}
+
       {queue.length === 0 ? (
         <EmptyState
           icon={queueMusicIcon}
@@ -75,20 +160,20 @@ export function QueueScreen({navigation}: Props) {
         <View style={{flex: 1}}>
           <FlatList
             ref={listRef}
-            data={queue}
-            keyExtractor={(item, index) => `${item.id}-${index}`}
-            renderItem={({item, index}) => (
+            data={rows}
+            keyExtractor={row => `${row.song.id}-${row.index}`}
+            renderItem={({item: row}) => (
               <SongRow
-                song={item}
+                song={row.song}
                 showIndex
-                index={index}
-                active={currentSong?.id === item.id}
-                playing={currentSong?.id === item.id}
+                index={row.index}
+                active={currentSong?.id === row.song.id}
+                playing={currentSong?.id === row.song.id}
                 onPress={() => {
-                  playQueue(queue, index, '播放队列');
+                  playQueue(queue, row.index, '播放队列');
                   navigation.navigate('Player');
                 }}
-                onMore={() => setSelected(item)}
+                onMore={() => setSelected(row.song)}
               />
             )}
             contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
@@ -96,6 +181,14 @@ export function QueueScreen({navigation}: Props) {
             onScroll={onScroll}
             scrollEventThrottle={32}
             onScrollToIndexFailed={makeScrollToIndexFailed(listRef)}
+            ListEmptyComponent={
+              <EmptyState
+                icon={searchIcon}
+                title="没有匹配的歌曲"
+                description="换个关键词试试，或清空搜索框查看全部队列。"
+              />
+            }
+            keyboardShouldPersistTaps="handled"
           />
           {indicator}
         </View>
@@ -139,5 +232,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     marginRight: 12,
+    marginLeft: 4,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 14,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 9,
   },
 });

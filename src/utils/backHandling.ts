@@ -5,10 +5,27 @@ import {navigationRef} from '../navigation/navigationRef';
 
 const EXIT_WINDOW_MS = 2500;
 const EXIT_MESSAGE = '再按一次退出 YWZPlayer';
-const TAB_ROUTES = new Set(['Home', 'Search', 'Playlists', 'Settings']);
+/** 直接展示首页的根路由名（含 Tabs 锚点、导航未就绪时的兜底）。 */
+const HOME_ROUTES = new Set(['Home', 'Tabs', 'Library']);
+/** 非首页的 Tab 页：按返回先切回首页，不退出。 */
+const SECONDARY_TAB_ROUTES = new Set(['Search', 'Playlists', 'Settings', 'Folders']);
 
 function currentRouteName(): string | undefined {
-  return navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;
+  if (!navigationRef.isReady()) {
+    return undefined;
+  }
+  let route = navigationRef.getCurrentRoute();
+  // react-navigation 的 route 可能是嵌套结构，取最里层的叶子路由名
+  while (route && 'state' in route && route.state) {
+    const state = route.state as {index?: number; routes?: {name: string; state?: unknown}[]};
+    const index = typeof state.index === 'number' ? state.index : 0;
+    const child = state.routes?.[index];
+    if (!child) {
+      break;
+    }
+    route = child as typeof route;
+  }
+  return route?.name;
 }
 
 /**
@@ -41,20 +58,9 @@ export function useAndroidBackGuard(): void {
       () => {
         const routeName = currentRouteName();
 
-        // 栈内二级页：按返回先出栈（native-stack 原生 fragment 出栈），不在这里拦
-        if (routeName && routeName !== 'Tabs' && !TAB_ROUTES.has(routeName)) {
+        // 其它 Tab（搜索/歌单/设置/文件夹）：先切回首页，不直接退出
+        if (routeName && SECONDARY_TAB_ROUTES.has(routeName)) {
           lastPressRef.current = 0;
-          return false;
-        }
-
-        // 其它 Tab：先回首页
-        if (
-          routeName === 'Search' ||
-          routeName === 'Playlists' ||
-          routeName === 'Settings'
-        ) {
-          lastPressRef.current = 0;
-          // Tabs 嵌套参数没在 RootStackParamList 里声明 screen，这里绕开严格类型
           const navigate = navigationRef.navigate as unknown as (
             name: string,
             params?: object,
@@ -63,16 +69,24 @@ export function useAndroidBackGuard(): void {
           return true;
         }
 
-        // 根页面（首页 / Tabs / 导航尚未就绪）：两次返回才退出
-        const now = Date.now();
-        if (now - lastPressRef.current < EXIT_WINDOW_MS) {
-          lastPressRef.current = 0;
-          BackHandler.exitApp();
+        // 首页（含导航未就绪、Tabs 锚点等所有兜底情形）：两次返回才退出
+        const isHomeLike =
+          !routeName || HOME_ROUTES.has(routeName);
+        if (isHomeLike) {
+          const now = Date.now();
+          if (now - lastPressRef.current < EXIT_WINDOW_MS) {
+            lastPressRef.current = 0;
+            BackHandler.exitApp();
+            return true;
+          }
+          lastPressRef.current = now;
+          ToastAndroid.show(EXIT_MESSAGE, ToastAndroid.SHORT);
           return true;
         }
-        lastPressRef.current = now;
-        ToastAndroid.show(EXIT_MESSAGE, ToastAndroid.SHORT);
-        return true;
+
+        // 栈内二级页（播放页/队列/歌单详情/收藏/歌词）：交给 native-stack 出栈
+        lastPressRef.current = 0;
+        return false;
       },
     );
     return () => subscription.remove();

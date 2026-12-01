@@ -14,9 +14,9 @@ import type {Song} from '../types';
  * 注意 data 存进 ref：列表数组常常每次渲染都是新引用，若放进 deps，
  * useFocusEffect 会在每次重渲染时重跑，把用户刚滚到的位置又拽回当前歌曲。
  */
-export function useAutoScrollToCurrent(
-  listRef: React.RefObject<FlatList<Song> | null>,
-  data: Song[],
+export function useAutoScrollToCurrent<T extends {id: string}>(
+  listRef: React.RefObject<FlatList<T> | null>,
+  data: T[],
   currentSongId: string | undefined,
   viewPosition = 0.4,
 ) {
@@ -48,8 +48,8 @@ export function useAutoScrollToCurrent(
 /**
  * FlatList 没有 getItemLayout 时 scrollToIndex 可能失败，用平均行高兜底再滚一次。
  */
-export function makeScrollToIndexFailed(
-  listRef: React.RefObject<FlatList<Song> | null>,
+export function makeScrollToIndexFailed<T>(
+  listRef: React.RefObject<FlatList<T> | null>,
   viewPosition = 0.4,
 ) {
   return (info: {index: number; averageItemLength: number}) => {
