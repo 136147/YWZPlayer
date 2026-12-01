@@ -39,12 +39,12 @@ export function SectionHeader({
   const {colors, fs} = useTheme();
   return (
     <View style={styles.sectionHeader}>
-      <Text style={[styles.sectionTitle, {color: colors.text, fontSize: fs(17)}]}>
+      <Text style={[styles.sectionTitle, {color: colors.text, fontSize: fs(15)}]}>
         {title}
       </Text>
       {actionLabel ? (
         <Pressable onPress={onAction} hitSlop={8}>
-          <Text style={{color: colors.accent, fontSize: fs(13)}}>
+          <Text style={{color: colors.accent, fontSize: fs(12)}}>
             {actionLabel}
           </Text>
         </Pressable>
@@ -332,8 +332,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 8,
+    paddingTop: 12,
+    paddingBottom: 6,
   },
   sectionTitle: {
     fontWeight: '800',

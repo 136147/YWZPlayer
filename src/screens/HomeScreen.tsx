@@ -72,51 +72,32 @@ export function HomeScreen({navigation}: Props) {
   const header = (
     <View>
       <View style={styles.hero}>
-        <Text style={{color: colors.accent, fontSize: fs(12), letterSpacing: 2}}>
+        <Text style={{color: colors.accent, fontSize: fs(10), letterSpacing: 1.6}}>
           YWZ MUSIC
         </Text>
         <Text
           style={{
             color: colors.text,
-            fontSize: fs(28),
+            fontSize: fs(22),
             fontWeight: '900',
-            marginTop: 4,
+            marginTop: 2,
           }}>
           YWZPlayer
         </Text>
-        <Text style={{color: colors.textDim, fontSize: fs(13), marginTop: 2}}>
+        <Text style={{color: colors.textDim, fontSize: fs(11.5), marginTop: 1}}>
           本地纯净播放器 · 只播放你设备里的音乐
         </Text>
       </View>
 
       <View style={[styles.statsCard, {backgroundColor: colors.surface, borderColor: colors.border}]}>
-        <View style={styles.statsRow}>
-          <View style={styles.stat}>
-            <Text style={{color: colors.text, fontSize: fs(22), fontWeight: '800'}}>
-              {formatCount(songs.length)}
-            </Text>
-            <Text style={{color: colors.textFaint, fontSize: fs(11), marginTop: 2}}>
-              首歌曲
-            </Text>
-          </View>
-          <View style={styles.stat}>
-            <Text style={{color: colors.text, fontSize: fs(22), fontWeight: '800'}}>
-              {formatDurationHuman(totalDurationMs(songs))}
-            </Text>
-            <Text style={{color: colors.textFaint, fontSize: fs(11), marginTop: 2}}>
-              总时长
-            </Text>
-          </View>
-          <View style={styles.stat}>
-            <Text style={{color: colors.text, fontSize: fs(22), fontWeight: '800'}}>
-              {formatCount(playlists.length)}
-            </Text>
-            <Text style={{color: colors.textFaint, fontSize: fs(11), marginTop: 2}}>
-              个歌单
-            </Text>
-          </View>
-        </View>
-        <Text style={{color: colors.textFaint, fontSize: fs(10), marginTop: 10}}>
+        <Text style={{color: colors.text, fontSize: fs(13), fontWeight: '700'}} numberOfLines={1}>
+          {formatCount(songs.length)} 首歌曲
+          <Text style={{color: colors.textFaint, fontWeight: '500'}}>
+            {'  ·  '}总时长 {formatDurationHuman(totalDurationMs(songs))}
+            {'  ·  '}{formatCount(playlists.length)} 个歌单
+          </Text>
+        </Text>
+        <Text style={{color: colors.textFaint, fontSize: fs(9.5), marginTop: 4}} numberOfLines={1}>
           {lastScan
             ? `上次扫描：${formatDateTime(lastScan)}`
             : '尚未扫描过本地曲库'}
@@ -137,7 +118,7 @@ export function HomeScreen({navigation}: Props) {
               opacity: scanning ? 0.6 : pressed ? 0.85 : 1,
             },
           ]}>
-          <Text style={{color: '#1A1A1A', fontWeight: '800', fontSize: fs(14)}}>
+          <Text style={{color: colors.onAccent, fontWeight: '800', fontSize: fs(13)}}>
             {scanning ? '正在扫描…' : songs.length > 0 ? '重新扫描' : '扫描本地音频'}
           </Text>
         </Pressable>
@@ -274,40 +255,33 @@ export function HomeScreen({navigation}: Props) {
 const styles = StyleSheet.create({
   hero: {
     paddingHorizontal: 20,
-    paddingTop: 22,
+    paddingTop: 12,
   },
   statsCard: {
     marginHorizontal: 20,
-    marginTop: 16,
-    borderRadius: 16,
+    marginTop: 10,
+    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  stat: {
-    alignItems: 'flex-start',
-    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   actions: {
     flexDirection: 'row',
     paddingHorizontal: 20,
-    marginTop: 14,
-    gap: 10,
+    marginTop: 10,
+    gap: 8,
     flexWrap: 'wrap',
   },
   actionButton: {
     borderRadius: 999,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
   actionGhost: {
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
   banner: {
     marginHorizontal: 20,

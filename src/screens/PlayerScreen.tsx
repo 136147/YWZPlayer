@@ -1,11 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
 import type {PlayMode} from '../types';
@@ -23,7 +17,6 @@ import {
   IconButton,
   PlayPauseButton,
   Screen,
-  SectionHeader,
 } from '../components/Common';
 import {SeekBar} from '../components/SeekBar';
 import {ActionSheetModal} from '../components/Modals';
@@ -34,7 +27,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
 const PLAY_MODE_OPTIONS: PlayMode[] = ['shuffle', 'order', 'loop', 'one'];
 
 export function PlayerScreen({navigation}: Props) {
-  const {colors, fs, isLandscape} = useTheme();
+  const {colors, fs, isLandscape, width, height} = useTheme();
   const {
     currentSong,
     isPlaying,
@@ -58,7 +51,12 @@ export function PlayerScreen({navigation}: Props) {
   const [sleepSheet, setSleepSheet] = useState(false);
   const [modeSheet, setModeSheet] = useState(false);
 
-  const largeCover = useMemo(() => (isLandscape ? 260 : 260), [isLandscape]);
+  const largeCover = useMemo(() => {
+    if (isLandscape) {
+      return Math.max(120, Math.min(260, height * 0.62));
+    }
+    return Math.max(150, Math.min(width * 0.62, height - 380, 250));
+  }, [isLandscape, width, height]);
 
   if (!currentSong) {
     return (
@@ -247,9 +245,7 @@ export function PlayerScreen({navigation}: Props) {
           </View>
         </View>
       ) : (
-        <ScrollView
-          contentContainerStyle={styles.portraitBody}
-          showsVerticalScrollIndicator={false}>
+        <View style={styles.portraitBody}>
           <Cover uri={currentSong.albumArtUri} size={largeCover} />
           <View style={styles.portraitInfo}>{infoBlock}</View>
           {seekBlock}
@@ -264,17 +260,7 @@ export function PlayerScreen({navigation}: Props) {
             {modeHint}
           </Text>
           {secondary}
-          <SectionHeader title="播放队列" actionLabel="查看全部" onAction={() => navigation.navigate('Queue')} />
-          <Text
-            style={{
-              color: colors.textFaint,
-              fontSize: fs(12),
-              paddingHorizontal: 20,
-              paddingBottom: 18,
-            }}>
-            点击「歌词」查看全屏歌词，点击「≡」管理播放队列。
-          </Text>
-        </ScrollView>
+        </View>
       )}
 
       <ActionSheetModal
@@ -321,10 +307,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   portraitBody: {
+    flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: 22,
-    paddingTop: 10,
-    paddingBottom: 40,
+    paddingBottom: 10,
   },
   portraitInfo: {
     marginTop: 18,
