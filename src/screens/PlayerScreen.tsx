@@ -13,6 +13,7 @@ import {
   Cover,
   IconButton,
   MarqueeText,
+  OrderIcon,
   PlayPauseButton,
   RepeatIcon,
   Screen,
@@ -89,9 +90,12 @@ export function PlayerScreen({navigation}: Props) {
 
   const infoBlock = (
     <>
-      <View style={{alignItems: isLandscape ? 'flex-start' : 'center'}}>
+      {/* 标题容器显式撑满整行，居中交给 MarqueeText 内部的 textAlign，
+          避免 auto 宽度 + 百分比宽度叠加导致标题偏到一侧 */}
+      <View style={{width: '100%', alignItems: isLandscape ? 'flex-start' : 'center'}}>
         <MarqueeText
           text={currentSong.title}
+          align={isLandscape ? 'left' : 'center'}
           style={{
             color: colors.text,
             fontSize: fs(19),
@@ -153,13 +157,11 @@ export function PlayerScreen({navigation}: Props) {
     <View style={styles.controls}>
       <Pressable onPress={cycleMode} hitSlop={6} style={styles.modeButton}>
         {playMode === 'shuffle' ? (
-          <ShuffleIcon size={26} color={colors.accent} />
+          <ShuffleIcon size={30} color={colors.accent} />
         ) : playMode === 'loop' || playMode === 'one' ? (
-          <RepeatIcon one={playMode === 'one'} size={26} color={colors.accent} />
+          <RepeatIcon one={playMode === 'one'} size={30} color={colors.accent} />
         ) : (
-          <Text style={{color: colors.textDim, fontSize: fs(20), fontWeight: '600'}}>
-            →
-          </Text>
+          <OrderIcon size={30} color={colors.textDim} />
         )}
       </Pressable>
       <IconButton label="⏮" size={48} color={colors.text} onPress={prev} />

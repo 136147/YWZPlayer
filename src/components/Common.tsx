@@ -8,12 +8,17 @@ import {
   StyleSheet,
   Text,
   View,
+  type ImageSourcePropType,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
 
 import {useTheme} from '../theme/theme';
+import arrowForwardIcon from '../assets/icons/arrow_forward.png';
+import repeatOneIcon from '../assets/icons/repeat_one.png';
+import repeatIcon from '../assets/icons/repeat.png';
+import shuffleIcon from '../assets/icons/shuffle.png';
 
 export function Screen({
   children,
@@ -146,9 +151,34 @@ export function IconButton({
 }
 
 /**
- * 列表循环 / 单曲循环图标：两支反向箭头构成闭环，单曲循环在中间叠加圈「1」。
- * 全部用 View 手绘，避免引入图标库；颜色跟随主题。
+ * 播放模式图标（随机 / 列表循环 / 单曲循环 / 顺序播放）。
+ *
+ * 图形取自 Material Design Icons 官方路径（Apache-2.0），由 scripts/gen-icons.mjs
+ * 预先生成成白色 PNG，运行时用 tintColor 跟随主题上色。
+ * 之前是 View 手绘（圆角横线 + 三角箭头 + 文字「1」），在 26dp 下线条粗细不一、
+ * 箭头偏胖、圈 1 的字体和整体不搭；换成标准图标后视觉重量与 ⏮ / ⏭ 一致。
  */
+
+function ModeIcon({
+  source,
+  size = 22,
+  color,
+}: {
+  source: ImageSourcePropType;
+  size?: number;
+  color: string;
+}) {
+  const {ss} = useTheme();
+  const dim = ss(size);
+  return (
+    <Image
+      source={source}
+      resizeMode="contain"
+      style={{width: dim, height: dim, tintColor: color}}
+    />
+  );
+}
+
 export function RepeatIcon({
   one,
   size = 22,
@@ -158,170 +188,18 @@ export function RepeatIcon({
   size?: number;
   color: string;
 }) {
-  const {ss} = useTheme();
-  const dim = ss(size);
-  const stroke = Math.max(1.4, dim * 0.075);
-  const head = dim * 0.17;
-  const inset = dim * 0.16;
-  const lineWidth = dim * 0.68;
-  const topY = dim * 0.24;
-  const bottomY = dim * 0.24;
-  const circle = dim * 0.44;
   return (
-    <View style={{width: dim, height: dim}}>
-      {/* 上横线 + 右箭头 */}
-      <View
-        style={{
-          position: 'absolute',
-          left: inset,
-          top: topY,
-          width: lineWidth,
-          height: stroke,
-          borderRadius: stroke / 2,
-          backgroundColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          left: inset + lineWidth - head * 0.85,
-          top: topY + stroke / 2 - head / 2,
-          width: 0,
-          height: 0,
-          borderTopWidth: head / 2,
-          borderBottomWidth: head / 2,
-          borderLeftWidth: head,
-          borderTopColor: 'transparent',
-          borderBottomColor: 'transparent',
-          borderLeftColor: color,
-        }}
-      />
-      {/* 下横线 + 左箭头 */}
-      <View
-        style={{
-          position: 'absolute',
-          left: inset,
-          bottom: bottomY,
-          width: lineWidth,
-          height: stroke,
-          borderRadius: stroke / 2,
-          backgroundColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          left: inset - head * 0.15,
-          bottom: bottomY + stroke / 2 - head / 2,
-          width: 0,
-          height: 0,
-          borderTopWidth: head / 2,
-          borderBottomWidth: head / 2,
-          borderRightWidth: head,
-          borderTopColor: 'transparent',
-          borderBottomColor: 'transparent',
-          borderRightColor: color,
-        }}
-      />
-      {one ? (
-        <View
-          style={{
-            position: 'absolute',
-            left: (dim - circle) / 2,
-            top: (dim - circle) / 2,
-            width: circle,
-            height: circle,
-            borderRadius: circle / 2,
-            borderWidth: Math.max(1.1, stroke),
-            borderColor: color,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-          <Text
-            style={{
-              color,
-              fontSize: circle * 0.6,
-              lineHeight: circle * 0.72,
-              fontWeight: '800',
-            }}>
-            1
-          </Text>
-        </View>
-      ) : null}
-    </View>
+    <ModeIcon source={one ? repeatOneIcon : repeatIcon} size={size} color={color} />
   );
 }
 
-/**
- * 随机播放图标：两条交叉箭头（shuffle），与 RepeatIcon 同一套线条风格。
- */
 export function ShuffleIcon({size = 22, color}: {size?: number; color: string}) {
-  const {ss} = useTheme();
-  const dim = ss(size);
-  const stroke = Math.max(1.4, dim * 0.075);
-  const head = dim * 0.15;
-  const len = dim * 0.66;
-  const angle = 22;
-  return (
-    <View style={{width: dim, height: dim}}>
-      <View
-        style={{
-          position: 'absolute',
-          left: (dim - len) / 2,
-          top: (dim - stroke) / 2,
-          width: len,
-          height: stroke,
-          borderRadius: stroke / 2,
-          backgroundColor: color,
-          transform: [{rotate: `${angle}deg`}],
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          left: (dim - len) / 2,
-          top: (dim - stroke) / 2,
-          width: len,
-          height: stroke,
-          borderRadius: stroke / 2,
-          backgroundColor: color,
-          transform: [{rotate: `${-angle}deg`}],
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          right: dim * 0.08,
-          top: dim * 0.19 + stroke / 2 - head / 2,
-          width: 0,
-          height: 0,
-          borderTopWidth: head / 2,
-          borderBottomWidth: head / 2,
-          borderLeftWidth: head,
-          borderTopColor: 'transparent',
-          borderBottomColor: 'transparent',
-          borderLeftColor: color,
-          transform: [{rotate: `${angle}deg`}],
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          right: dim * 0.08,
-          bottom: dim * 0.19 + stroke / 2 - head / 2,
-          width: 0,
-          height: 0,
-          borderTopWidth: head / 2,
-          borderBottomWidth: head / 2,
-          borderLeftWidth: head,
-          borderTopColor: 'transparent',
-          borderBottomColor: 'transparent',
-          borderLeftColor: color,
-          transform: [{rotate: `${-angle}deg`}],
-        }}
-      />
-    </View>
-  );
+  return <ModeIcon source={shuffleIcon} size={size} color={color} />;
+}
+
+/** 顺序播放：单向箭头。 */
+export function OrderIcon({size = 22, color}: {size?: number; color: string}) {
+  return <ModeIcon source={arrowForwardIcon} size={size} color={color} />;
 }
 
 export function PlayPauseButton({  playing,
@@ -554,8 +432,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     paddingVertical: 40,
   },
+  marqueeBox: {
+    width: '100%',
+    overflow: 'hidden',
+  },
+  marqueeTrack: {
+    flexDirection: 'row',
+  },
+  /** 不滚动时撑满整行，靠 textAlign 定位，避免 row + justifyContent 居中在部分机型上偏移。 */
+  marqueeFill: {
+    width: '100%',
+  },
+  /** 隐藏的测量行：绝对定位不吃布局，只用来量文本自然宽度。 */
+  marqueeMeasure: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    opacity: 0,
+  },
   marqueeLeft: {
     textAlign: 'left',
+  },
+  marqueeCenter: {
+    textAlign: 'center',
   },
 });
 
@@ -567,16 +466,27 @@ export function MarqueeText({
   text,
   style,
   active = true,
+  align = 'center',
 }: {
   text: string;
   style?: StyleProp<TextStyle>;
   active?: boolean;
+  align?: 'center' | 'left';
 }) {
   const [boxWidth, setBoxWidth] = useState(0);
-  const [textWidth, setTextWidth] = useState(0);
+  const [measure, setMeasure] = useState({text: '', width: 0});
   const shift = useRef(new Animated.Value(0)).current;
+  const textWidth = measure.text === text ? measure.width : 0;
   const overflow = boxWidth > 0 && textWidth > boxWidth + 2;
   const gap = 48;
+  const alignStyle = align === 'left' ? styles.marqueeLeft : styles.marqueeCenter;
+
+  const reportWidth = (width: number) => {
+    setMeasure(prev => {
+      const base = prev.text === text ? prev.width : 0;
+      return base >= width ? prev : {text, width};
+    });
+  };
 
   useEffect(() => {
     if (!active || !overflow) {
@@ -604,29 +514,40 @@ export function MarqueeText({
   return (
     <View
       onLayout={event => setBoxWidth(event.nativeEvent.layout.width)}
-      style={{width: '100%', overflow: 'hidden'}}>
-      <Animated.View
-        style={[
-          {flexDirection: 'row'},
-          overflow
-            ? {transform: [{translateX: shift}]}
-            : {width: '100%', justifyContent: 'center'},
-        ]}>
-        <Text
-          numberOfLines={1}
-          onLayout={event => setTextWidth(event.nativeEvent.layout.width)}
-          style={[style, overflow ? styles.marqueeLeft : null]}>
+      style={styles.marqueeBox}>
+      {/*
+        隐藏测量行：量文本自然宽度，决定要不要滚动。
+        onLayout 和 onTextLayout 取较大值 —— 被父容器约束的 Text 在部分机型上
+        onLayout 会被截到容器宽度，那样就永远判不出溢出。
+      */}
+      <Text
+        numberOfLines={1}
+        accessible={false}
+        onLayout={event => reportWidth(event.nativeEvent.layout.width)}
+        onTextLayout={event => {
+          const line = event.nativeEvent.lines[0];
+          if (line) {
+            reportWidth(line.width);
+          }
+        }}
+        style={[style, alignStyle, styles.marqueeMeasure]}>
+        {text}
+      </Text>
+      {overflow ? (
+        <Animated.View style={[styles.marqueeTrack, {transform: [{translateX: shift}]}]}>
+          <Text numberOfLines={1} style={[style, styles.marqueeLeft]}>
+            {text}
+          </Text>
+          <View style={{width: gap}} />
+          <Text numberOfLines={1} style={[style, styles.marqueeLeft]}>
+            {text}
+          </Text>
+        </Animated.View>
+      ) : (
+        <Text numberOfLines={1} style={[style, alignStyle, styles.marqueeFill]}>
           {text}
         </Text>
-        {overflow ? (
-          <>
-            <View style={{width: gap}} />
-            <Text numberOfLines={1} style={[style, styles.marqueeLeft]}>
-              {text}
-            </Text>
-          </>
-        ) : null}
-      </Animated.View>
+      )}
     </View>
   );
 }
