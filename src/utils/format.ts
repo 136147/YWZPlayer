@@ -86,6 +86,23 @@ export function formatDurationCompact(ms: number): string {
   return formatDuration(ms).replace(/^0(\d:)/, '$1');
 }
 
+/**
+ * 列表行用的定宽时长：分钟（2~3 位）: 秒（2 位），例如 03:45 / 62:10 / 123:45。
+ *
+ * 不用「时:分:秒」是为了整列长度恒定：所有行都是 5~6 个字符宽，
+ * 配合 tabular-nums 与固定列宽后，各行时长左右都不会漂。
+ * 999 分钟（16 小时 39 分）已覆盖绝大多数音频，超过则自然变成 4 位。
+ */
+export function formatDurationFixed(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) {
+    return '00:00';
+  }
+  const totalSec = Math.floor(ms / 1000);
+  const sec = totalSec % 60;
+  const min = Math.floor(totalSec / 60);
+  return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
     return '0 B';

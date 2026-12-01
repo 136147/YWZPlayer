@@ -4,6 +4,7 @@ import {
   formatCountdown,
   formatDuration,
   formatDurationCompact,
+  formatDurationFixed,
   formatDurationHuman,
   isSupportedAudioPath,
   isVideoPath,
@@ -26,6 +27,18 @@ describe('formatDuration', () => {
 
   it('负数按 0 处理', () => {
     expect(formatDuration(-5)).toBe('00:00');
+  });
+
+  it('列表定宽时长：分钟 2~3 位、秒 2 位', () => {
+    expect(formatDurationFixed(0)).toBe('00:00');
+    expect(formatDurationFixed(62_000)).toBe('01:02');
+    expect(formatDurationFixed(59 * 60_000 + 59_000)).toBe('59:59');
+    // 满 1 小时不换「时:分:秒」，而是把分钟累加到 3 位
+    expect(formatDurationFixed(3_723_000)).toBe('62:03');
+    expect(formatDurationFixed(7_200_000)).toBe('120:00');
+    expect(formatDurationFixed(100 * 60_000 + 45_000)).toBe('100:45');
+    expect(formatDurationFixed(999 * 60_000)).toBe('999:00');
+    expect(formatDurationFixed(-5)).toBe('00:00');
   });
 
   it('compact 与 human 形式', () => {

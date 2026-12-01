@@ -3,7 +3,7 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 
 import type {Song} from '../types';
 import {useTheme} from '../theme/theme';
-import {formatDuration} from '../utils/format';
+import {formatDurationFixed} from '../utils/format';
 import playArrowIcon from '../assets/icons/play_arrow.png';
 import pauseIcon from '../assets/icons/pause.png';
 import musicNoteIcon from '../assets/icons/music_note.png';
@@ -111,14 +111,14 @@ export function SongRow({
         style={{
           color: colors.textFaint,
           fontSize: fs(10),
-          width: fs(31),
+          width: fs(38),
           textAlign: 'right',
           marginRight: 4,
           // 数字等宽：否则「1」比「0」窄，时长右对齐后左边界每行不齐，
           // 看起来像「词」列跟着左右漂（v1.1.22）。
           fontVariant: ['tabular-nums'],
         }}>
-        {formatDuration(song.durationMs)}
+        {formatDurationFixed(song.durationMs)}
       </Text>
       {onToggleFavorite ? (
         <Pressable onPress={onToggleFavorite} hitSlop={8} style={styles.action}>
