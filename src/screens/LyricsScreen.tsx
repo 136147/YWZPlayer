@@ -1,8 +1,8 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -20,6 +20,11 @@ import {IconButton} from '../components/Common';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Lyrics'>;
 
+interface RowLayout {
+  y: number;
+  height: number;
+}
+
 export function LyricsScreen({navigation}: Props) {
   const {colors, fs, ss} = useTheme();
   const {currentSong, positionMs, isPlaying, seekTo, togglePlay} = usePlayer();
@@ -29,9 +34,11 @@ export function LyricsScreen({navigation}: Props) {
     settings.lyricOffsetMs,
   );
 
-  const rowH = ss(46);
   const [viewportH, setViewportH] = useState(0);
-  const listRef = useRef<FlatList<{timeMs: number; text: string}>>(null);
+  const [layoutVersion, setLayoutVersion] = useState(0);
+  const scrollRef = useRef<ScrollView>(null);
+  // 按行记录测量结果：当前句放大换行后行高会变，用测量值而不是固定行高
+  const layoutsRef = useRef<Record<number, RowLayout>>({});
 
   const activeIndex = useMemo(
     () => (currentSong ? findActiveLyricIndex(lines, positionMs) : -1),
@@ -39,13 +46,21 @@ export function LyricsScreen({navigation}: Props) {
   );
 
   useEffect(() => {
-    if (activeIndex >= 0 && lines.length > 0) {
-      listRef.current?.scrollToOffset({
-        offset: activeIndex * rowH,
-        animated: true,
-      });
+    layoutsRef.current = {};
+    setLayoutVersion(version => version + 1);
+  }, [lines]);
+
+  useEffect(() => {
+    if (activeIndex < 0 || viewportH <= 0) {
+      return;
     }
-  }, [activeIndex, lines.length, rowH]);
+    const layout = layoutsRef.current[activeIndex];
+    if (!layout) {
+      return;
+    }
+    const target = layout.y + layout.height / 2 - viewportH / 2;
+    scrollRef.current?.scrollTo({y: Math.max(0, target), animated: true});
+  }, [activeIndex, viewportH, layoutVersion]);
 
   if (!currentSong) {
     return (
@@ -66,11 +81,9 @@ export function LyricsScreen({navigation}: Props) {
     );
   }
 
-  const paddingTop = viewportH > 0 ? Math.max(0, viewportH / 2 - rowH / 2) : 0;
-
   const emptyState = loading ? (
     <ActivityIndicator color={colors.accent} />
-  ) : lines.length === 0 ? (
+  ) : (
     <View style={styles.center}>
       <Text style={{color: colors.textDim, fontSize: fs(14), textAlign: 'center'}}>
         {currentSong.hasLyrics
@@ -88,7 +101,7 @@ export function LyricsScreen({navigation}: Props) {
         把与歌曲同名的 .lrc 文件放在歌曲同目录即可自动显示；读取本地歌词需要在系统设置中开启「所有文件访问」。
       </Text>
     </View>
-  ) : null;
+  );
 
   return (
     <View style={[styles.root, {backgroundColor: colors.background}]}>
@@ -141,41 +154,48 @@ export function LyricsScreen({navigation}: Props) {
             </Text>
           </View>
 
-          <FlatList
-            ref={listRef}
-            data={lines}
-            keyExtractor={(item, index) => `${item.timeMs}-${index}`}
+          <ScrollView
+            ref={scrollRef}
             showsVerticalScrollIndicator={false}
-            getItemLayout={(_, index) => ({
-              length: rowH,
-              offset: rowH * index,
-              index,
-            })}
+            scrollEventThrottle={16}
             contentContainerStyle={{
-              paddingTop,
-              paddingBottom: paddingTop,
-              paddingHorizontal: ss(64),
-            }}
-            renderItem={({item, index}) => {
+              paddingTop: viewportH / 2,
+              paddingBottom: viewportH / 2,
+              paddingHorizontal: ss(48),
+            }}>
+            {lines.map((item, index) => {
               const active = index === activeIndex;
               return (
                 <Pressable
+                  key={`${item.timeMs}-${index}`}
                   onPress={() => seekTo(item.timeMs)}
-                  style={[styles.row, {height: rowH}]}>
+                  onLayout={event => {
+                    const {y, height} = event.nativeEvent.layout;
+                    const previous = layoutsRef.current[index];
+                    layoutsRef.current[index] = {y, height};
+                    if (
+                      active &&
+                      (!previous || Math.abs(previous.height - height) > 0.5)
+                    ) {
+                      setLayoutVersion(version => version + 1);
+                    }
+                  }}
+                  style={styles.row}>
                   <Text
-                    numberOfLines={1}
+                    numberOfLines={active ? undefined : 1}
                     style={{
                       textAlign: 'center',
                       color: active ? colors.accent : colors.textDim,
-                      fontSize: active ? fs(23) : fs(15),
+                      fontSize: active ? fs(22) : fs(15),
+                      lineHeight: active ? fs(31) : fs(22),
                       fontWeight: active ? '800' : '500',
                     }}>
                     {item.text}
                   </Text>
                 </Pressable>
               );
-            }}
-          />
+            })}
+          </ScrollView>
         </View>
       )}
 
@@ -223,5 +243,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  row: {alignItems: 'center', justifyContent: 'center'},
+  row: {paddingVertical: 4, alignItems: 'center', justifyContent: 'center'},
 });
