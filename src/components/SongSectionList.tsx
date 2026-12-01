@@ -87,7 +87,9 @@ export function SongSectionList({
           animated: false,
           viewPosition: 0.4,
         });
-        lastScrolledIdRef.current = activeSongId;
+        if (isFocused) {
+          lastScrolledIdRef.current = activeSongId;
+        }
       } catch {
         // 首帧还没测量行高时会抛错，放弃这一次定位，下次再试
         lastScrolledIdRef.current = undefined;

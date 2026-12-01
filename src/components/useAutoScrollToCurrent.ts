@@ -48,11 +48,9 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
     };
 
     if (!isFocused) {
-      // 后台定位：界面不可见时直接滚，切回来看不到滚动过程
-      const timer = setTimeout(() => {
-        scroll();
-        lastDoneRef.current = currentSongId;
-      }, 300);
+      // 后台定位：界面不可见时直接滚，切回来看不到滚动过程。
+      // 这里不写 lastDone：万一隐藏时列表没量好没滚成，切回来还能兜底滚一次。
+      const timer = setTimeout(scroll, 300);
       return () => clearTimeout(timer);
     }
 
@@ -67,12 +65,26 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
 
 /**
  * FlatList 没有 getItemLayout 时 scrollToIndex 可能失败，用平均行高兜底再滚一次。
+ *
+ * 注意：失败回调里再调 scrollToIndex 如果仍失败会再次触发本回调，
+ * 不设上限就会出现"连续闪动好几次"的现象（用户反馈）。这里按列表实例限制
+ * 1 秒内最多兜底 2 次，之后就安静放弃，避免一串可见跳动。
  */
+const failureState = new WeakMap<object, {count: number; at: number}>();
+
 export function makeScrollToIndexFailed<T>(
   listRef: React.RefObject<FlatList<T> | null>,
   viewPosition = 0.4,
 ) {
   return (info: {index: number; averageItemLength: number}) => {
+    const key = listRef as unknown as object;
+    const now = Date.now();
+    const state = failureState.get(key);
+    const count = state && now - state.at < 1000 ? state.count + 1 : 1;
+    failureState.set(key, {count, at: now});
+    if (count > 2) {
+      return;
+    }
     listRef.current?.scrollToOffset({
       offset: Math.max(0, info.averageItemLength * info.index),
       animated: false,
@@ -83,6 +95,6 @@ export function makeScrollToIndexFailed<T>(
         animated: false,
         viewPosition,
       });
-    }, 120);
+    }, 150);
   };
 }

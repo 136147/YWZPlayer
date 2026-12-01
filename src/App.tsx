@@ -77,10 +77,13 @@ function Tabs() {
   const {colors, fs, ss} = useTheme();
   return (
     <Tab.Navigator
+      detachInactiveScreens={false}
       tabBar={props => <AppTabBar {...props} />}
       screenOptions={({route}) => ({
         headerShown: false,
-        lazy: true,
+        // 全部 Tab 启动时就挂载并保持布局：这样「定位当前播放歌曲」可以在不可见时
+        // 后台滚好，用户切过去时列表已经在正确位置，看不到滚动（用户反馈闪现滚动）。
+        lazy: false,
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.textFaint,
         tabBarStyle: {
