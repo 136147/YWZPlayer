@@ -26,6 +26,7 @@
         android:largeHeap="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.YWZPlayer"
+        android:enableOnBackInvokedCallback="false"
         android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="36">
 

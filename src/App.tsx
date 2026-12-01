@@ -1,5 +1,5 @@
-import React, {useMemo} from 'react';
-import {StatusBar, StyleSheet, Text, View} from 'react-native';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {Animated, StatusBar, StyleSheet, Text, View} from 'react-native';
 import {
   DarkTheme,
   NavigationContainer,
@@ -21,6 +21,7 @@ import {LibraryProvider, useLibrary} from './state/LibraryContext';
 import {PlayerProvider} from './state/PlayerContext';
 import {ThemeProvider, isLightTheme, useTheme} from './theme/theme';
 import {MiniPlayer} from './components/MiniPlayer';
+import {BootSplash, SPLASH_BACKGROUND} from './components/BootSplash';
 import {HomeScreen} from './screens/HomeScreen';
 import {SearchScreen} from './screens/SearchScreen';
 import {PlaylistsScreen} from './screens/PlaylistsScreen';
@@ -168,10 +169,73 @@ function AppWithTheme() {
   );
 }
 
+/** 加载页最短展示时间：hydrate 很快时不至于闪一下就没了 */
+const BOOT_MIN_VISIBLE_MS = 380;
+
+/**
+ * 启动闸门：本地配置（主题/曲库/歌单/收藏）读完之前不挂载主界面。
+ *
+ * 以前是 LibraryProvider 一挂载就渲染 Home，此时 settings 还是默认值，
+ * 用户设置的是暖白/午夜蓝等主题，就会先按默认石墨灰画一遍主页、再闪一下换成
+ * 用户主题。现在：默认先显示与原生启动窗口同色的加载页 → 读到配置 → 用正确
+ * 主题第一次就画对，再淡出加载页。
+ */
+function BootGate() {
+  const {hydrated} = useLibrary();
+  const [splashVisible, setSplashVisible] = useState(true);
+  const [minElapsed, setMinElapsed] = useState(false);
+  const opacity = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const timer = setTimeout(() => setMinElapsed(true), BOOT_MIN_VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || !minElapsed || !splashVisible) {
+      return;
+    }
+    const animation = Animated.timing(opacity, {
+      toValue: 0,
+      duration: 240,
+      useNativeDriver: true,
+    });
+    animation.start(({finished}) => {
+      if (finished) {
+        setSplashVisible(false);
+      }
+    });
+    return () => animation.stop();
+  }, [hydrated, minElapsed, opacity, splashVisible]);
+
+  return (
+    <View style={styles.bootRoot}>
+      {hydrated ? <AppWithTheme /> : null}
+      {splashVisible ? (
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            {backgroundColor: SPLASH_BACKGROUND, opacity},
+          ]}>
+          <BootSplash />
+          <StatusBar
+            barStyle="light-content"
+            backgroundColor={SPLASH_BACKGROUND}
+          />
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bootRoot: {flex: 1, backgroundColor: SPLASH_BACKGROUND},
+});
+
 export function App() {
   return (
     <LibraryProvider>
-      <AppWithTheme />
+      <BootGate />
     </LibraryProvider>
   );
 }
