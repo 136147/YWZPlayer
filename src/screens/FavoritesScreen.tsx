@@ -9,6 +9,7 @@ import {useTheme} from '../theme/theme';
 import {formatCount, formatDurationHuman, totalDurationMs} from '../utils/format';
 import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
+import {useScrollIndicator} from '../components/ScrollIndicator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Favorites'>;
 
@@ -16,6 +17,7 @@ export function FavoritesScreen({navigation}: Props) {
   const {favoriteSongs, favoriteSet, toggleFavorite} = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
+  const {onScroll, indicator} = useScrollIndicator(colors.textDim);
 
   return (
     <Screen>
@@ -51,24 +53,28 @@ export function FavoritesScreen({navigation}: Props) {
           description="在歌曲列表或播放页点击 ♡ 即可收藏，收藏的歌曲会集中显示在这里。"
         />
       ) : (
-        <FlatList
-          data={favoriteSongs}
-          keyExtractor={item => item.id}
-          renderItem={({item, index}) => (
-            <SongRow
-              song={item}
-              showIndex
-              index={index}
-              favorite={favoriteSet.has(item.id)}
-              active={currentSong?.id === item.id}
-              onPress={() => playQueue(favoriteSongs, index, '我的收藏')}
-              onToggleFavorite={() => toggleFavorite(item.id)}
-            />
-          )}
-          contentContainerStyle={{paddingBottom: 24}}
-          showsVerticalScrollIndicator
-          persistentScrollbar
-        />
+        <View style={{flex: 1}}>
+          <FlatList
+            data={favoriteSongs}
+            keyExtractor={item => item.id}
+            renderItem={({item, index}) => (
+              <SongRow
+                song={item}
+                showIndex
+                index={index}
+                favorite={favoriteSet.has(item.id)}
+                active={currentSong?.id === item.id}
+                onPress={() => playQueue(favoriteSongs, index, '我的收藏')}
+                onToggleFavorite={() => toggleFavorite(item.id)}
+              />
+            )}
+            contentContainerStyle={{paddingBottom: 24}}
+            showsVerticalScrollIndicator={false}
+            onScroll={onScroll}
+            scrollEventThrottle={32}
+          />
+          {indicator}
+        </View>
       )}
     </Screen>
   );

@@ -111,6 +111,8 @@ export interface SavedPlayback {
  * - duration ：倒计时到点后暂停（最多 6 小时）
  * - endOfTrack：当前歌曲播放完毕后暂停（用户要求的「是否播放完关闭」）
  */
-export type SleepTimer =
-  | {kind: 'duration'; minutes: number; endAt: number}
-  | {kind: 'endOfTrack'; minutes: number; endAt: null};
+/**
+ * 睡眠定时：倒计时（endAt 为毫秒时间戳）。
+ * 「播放完当前歌曲后关闭」是独立开关（PlayerContext.stopAfterTrack），可与倒计时同时生效。
+ */
+export type SleepTimer = {minutes: number; endAt: number};

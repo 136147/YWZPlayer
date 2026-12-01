@@ -10,6 +10,7 @@ import {useTheme} from '../theme/theme';
 import {formatCount, totalDurationMs, formatDurationHuman} from '../utils/format';
 import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
+import {useScrollIndicator} from '../components/ScrollIndicator';
 import {ActionSheetModal} from '../components/Modals';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PlaylistDetail'>;
@@ -25,6 +26,7 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
   } = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
+  const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [selected, setSelected] = useState<Song | null>(null);
 
   const playlist = playlists.find(item => item.id === playlistId);
@@ -76,25 +78,29 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
           description="在首页或搜索页点击歌曲右侧的「⋯」，选择「添加到歌单」即可把歌加进来。"
         />
       ) : (
-        <FlatList
-          data={songs}
-          keyExtractor={item => item.id}
-          renderItem={({item, index}) => (
-            <SongRow
-              song={item}
-              showIndex
-              index={index}
-              favorite={favoriteSet.has(item.id)}
-              active={currentSong?.id === item.id}
-              onPress={() => playQueue(songs, index, `歌单：${playlist.name}`)}
-              onToggleFavorite={() => toggleFavorite(item.id)}
-              onMore={() => setSelected(item)}
-            />
-          )}
-          contentContainerStyle={{paddingBottom: 24}}
-          showsVerticalScrollIndicator
-          persistentScrollbar
-        />
+        <View style={{flex: 1}}>
+          <FlatList
+            data={songs}
+            keyExtractor={item => item.id}
+            renderItem={({item, index}) => (
+              <SongRow
+                song={item}
+                showIndex
+                index={index}
+                favorite={favoriteSet.has(item.id)}
+                active={currentSong?.id === item.id}
+                onPress={() => playQueue(songs, index, `歌单：${playlist.name}`)}
+                onToggleFavorite={() => toggleFavorite(item.id)}
+                onMore={() => setSelected(item)}
+              />
+            )}
+            contentContainerStyle={{paddingBottom: 24}}
+            showsVerticalScrollIndicator={false}
+            onScroll={onScroll}
+            scrollEventThrottle={32}
+          />
+          {indicator}
+        </View>
       )}
 
       <ActionSheetModal

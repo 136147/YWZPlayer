@@ -1,12 +1,15 @@
-import React from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Image,
   Pressable,
   StyleSheet,
   Text,
   View,
   type StyleProp,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 
@@ -249,8 +252,79 @@ export function RepeatIcon({
   );
 }
 
-export function PlayPauseButton({
-  playing,
+/**
+ * 随机播放图标：两条交叉箭头（shuffle），与 RepeatIcon 同一套线条风格。
+ */
+export function ShuffleIcon({size = 22, color}: {size?: number; color: string}) {
+  const {ss} = useTheme();
+  const dim = ss(size);
+  const stroke = Math.max(1.4, dim * 0.075);
+  const head = dim * 0.15;
+  const len = dim * 0.66;
+  const angle = 22;
+  return (
+    <View style={{width: dim, height: dim}}>
+      <View
+        style={{
+          position: 'absolute',
+          left: (dim - len) / 2,
+          top: (dim - stroke) / 2,
+          width: len,
+          height: stroke,
+          borderRadius: stroke / 2,
+          backgroundColor: color,
+          transform: [{rotate: `${angle}deg`}],
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: (dim - len) / 2,
+          top: (dim - stroke) / 2,
+          width: len,
+          height: stroke,
+          borderRadius: stroke / 2,
+          backgroundColor: color,
+          transform: [{rotate: `${-angle}deg`}],
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          right: dim * 0.08,
+          top: dim * 0.19 + stroke / 2 - head / 2,
+          width: 0,
+          height: 0,
+          borderTopWidth: head / 2,
+          borderBottomWidth: head / 2,
+          borderLeftWidth: head,
+          borderTopColor: 'transparent',
+          borderBottomColor: 'transparent',
+          borderLeftColor: color,
+          transform: [{rotate: `${angle}deg`}],
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          right: dim * 0.08,
+          bottom: dim * 0.19 + stroke / 2 - head / 2,
+          width: 0,
+          height: 0,
+          borderTopWidth: head / 2,
+          borderBottomWidth: head / 2,
+          borderLeftWidth: head,
+          borderTopColor: 'transparent',
+          borderBottomColor: 'transparent',
+          borderLeftColor: color,
+          transform: [{rotate: `${-angle}deg`}],
+        }}
+      />
+    </View>
+  );
+}
+
+export function PlayPauseButton({  playing,
   onPress,
   size = 64,
   accent = true,
@@ -480,4 +554,79 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     paddingVertical: 40,
   },
+  marqueeLeft: {
+    textAlign: 'left',
+  },
 });
+
+/**
+ * 单行走马灯文本：文字超出容器宽度时不换行，改为循环横向滚动。
+ * 内容放得下时保持原来的居中/左对齐，不产生动画。
+ */
+export function MarqueeText({
+  text,
+  style,
+  active = true,
+}: {
+  text: string;
+  style?: StyleProp<TextStyle>;
+  active?: boolean;
+}) {
+  const [boxWidth, setBoxWidth] = useState(0);
+  const [textWidth, setTextWidth] = useState(0);
+  const shift = useRef(new Animated.Value(0)).current;
+  const overflow = boxWidth > 0 && textWidth > boxWidth + 2;
+  const gap = 48;
+
+  useEffect(() => {
+    if (!active || !overflow) {
+      shift.stopAnimation();
+      shift.setValue(0);
+      return;
+    }
+    const distance = textWidth + gap;
+    const duration = Math.max(2200, distance * 26);
+    const animation = Animated.loop(
+      Animated.timing(shift, {
+        toValue: -distance,
+        duration,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    animation.start();
+    return () => {
+      animation.stop();
+      shift.setValue(0);
+    };
+  }, [active, overflow, shift, textWidth]);
+
+  return (
+    <View
+      onLayout={event => setBoxWidth(event.nativeEvent.layout.width)}
+      style={{width: '100%', overflow: 'hidden'}}>
+      <Animated.View
+        style={[
+          {flexDirection: 'row'},
+          overflow
+            ? {transform: [{translateX: shift}]}
+            : {width: '100%', justifyContent: 'center'},
+        ]}>
+        <Text
+          numberOfLines={1}
+          onLayout={event => setTextWidth(event.nativeEvent.layout.width)}
+          style={[style, overflow ? styles.marqueeLeft : null]}>
+          {text}
+        </Text>
+        {overflow ? (
+          <>
+            <View style={{width: gap}} />
+            <Text numberOfLines={1} style={[style, styles.marqueeLeft]}>
+              {text}
+            </Text>
+          </>
+        ) : null}
+      </Animated.View>
+    </View>
+  );
+}

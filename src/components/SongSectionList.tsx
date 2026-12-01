@@ -3,6 +3,7 @@ import {SectionList, StyleSheet, Text, View} from 'react-native';
 
 import type {Song} from '../types';
 import {useTheme} from '../theme/theme';
+import {useScrollIndicator} from './ScrollIndicator';
 
 interface Section {
   title: string;
@@ -27,6 +28,7 @@ export function SongSectionList({
   onEndReached?: () => void;
 }) {
   const {colors, fs} = useTheme();
+  const {onScroll, indicator} = useScrollIndicator(colors.textDim);
 
   const grouped = useMemo<Section[]>(() => {
     if (sections) {
@@ -48,38 +50,45 @@ export function SongSectionList({
   }, [songs, sections]);
 
   return (
-    <SectionList
-      sections={grouped}
-      keyExtractor={item => item.id}
-      renderItem={({item, index}) => renderItem(item, index)}
-      ListHeaderComponent={ListHeaderComponent}
-      ListEmptyComponent={
-        <View style={styles.empty}>
-          <Text style={{color: colors.textDim, fontSize: fs(14)}}>
-            {emptyText ?? '这里还没有歌曲'}
-          </Text>
-        </View>
-      }
-      renderSectionHeader={({section}) => (
-        <View style={[styles.header, {backgroundColor: colors.background}]}>
-          <Text style={{color: colors.textDim, fontSize: fs(11), fontWeight: '700'}}>
-            {section.title}
-          </Text>
-          <Text style={{color: colors.textFaint, fontSize: fs(10)}}>
-            {section.data.length}
-          </Text>
-        </View>
-      )}
-      stickySectionHeadersEnabled={false}
-      contentContainerStyle={[{paddingBottom: 24}, contentContainerStyle]}
-      onEndReached={onEndReached}
-      showsVerticalScrollIndicator
-      persistentScrollbar
-    />
+    <View style={styles.wrap}>
+      <SectionList
+        sections={grouped}
+        keyExtractor={item => item.id}
+        renderItem={({item, index}) => renderItem(item, index)}
+        ListHeaderComponent={ListHeaderComponent}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Text style={{color: colors.textDim, fontSize: fs(14)}}>
+              {emptyText ?? '这里还没有歌曲'}
+            </Text>
+          </View>
+        }
+        renderSectionHeader={({section}) => (
+          <View style={[styles.header, {backgroundColor: colors.background}]}>
+            <Text style={{color: colors.textDim, fontSize: fs(11), fontWeight: '700'}}>
+              {section.title}
+            </Text>
+            <Text style={{color: colors.textFaint, fontSize: fs(10)}}>
+              {section.data.length}
+            </Text>
+          </View>
+        )}
+        stickySectionHeadersEnabled={false}
+        contentContainerStyle={[{paddingBottom: 24}, contentContainerStyle]}
+        onEndReached={onEndReached}
+        showsVerticalScrollIndicator={false}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+      />
+      {indicator}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: {
+    flex: 1,
+  },
   empty: {
     paddingVertical: 48,
     alignItems: 'center',

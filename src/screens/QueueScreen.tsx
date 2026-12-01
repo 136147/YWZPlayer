@@ -8,6 +8,7 @@ import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
 import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
+import {useScrollIndicator} from '../components/ScrollIndicator';
 import {ActionSheetModal} from '../components/Modals';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Queue'>;
@@ -21,6 +22,7 @@ export function QueueScreen({navigation}: Props) {
     clearPlayback,
   } = usePlayer();
   const {colors, fs} = useTheme();
+  const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [selected, setSelected] = useState<Song | null>(null);
 
   return (
@@ -60,24 +62,28 @@ export function QueueScreen({navigation}: Props) {
           description="从首页、搜索或歌单里点一首歌就开始播放，之后这里会显示播放顺序。"
         />
       ) : (
-        <FlatList
-          data={queue}
-          keyExtractor={(item, index) => `${item.id}-${index}`}
-          renderItem={({item, index}) => (
-            <SongRow
-              song={item}
-              showIndex
-              index={index}
-              active={currentSong?.id === item.id}
-              playing={currentSong?.id === item.id}
-              onPress={() => playQueue(queue, index, '播放队列')}
-              onMore={() => setSelected(item)}
-            />
-          )}
-          contentContainerStyle={{paddingBottom: 24}}
-          showsVerticalScrollIndicator
-          persistentScrollbar
-        />
+        <View style={{flex: 1}}>
+          <FlatList
+            data={queue}
+            keyExtractor={(item, index) => `${item.id}-${index}`}
+            renderItem={({item, index}) => (
+              <SongRow
+                song={item}
+                showIndex
+                index={index}
+                active={currentSong?.id === item.id}
+                playing={currentSong?.id === item.id}
+                onPress={() => playQueue(queue, index, '播放队列')}
+                onMore={() => setSelected(item)}
+              />
+            )}
+            contentContainerStyle={{paddingBottom: 24}}
+            showsVerticalScrollIndicator={false}
+            onScroll={onScroll}
+            scrollEventThrottle={32}
+          />
+          {indicator}
+        </View>
       )}
 
       <ActionSheetModal

@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, ToastAndroid, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
 import type {PlayMode} from '../types';
@@ -7,25 +7,23 @@ import type {RootStackParamList} from '../navigation/types';
 import {usePlayer} from '../state/PlayerContext';
 import {useLibrary} from '../state/LibraryContext';
 import {useTheme} from '../theme/theme';
-import {
-  PLAY_MODE_ICONS,
-  PLAY_MODE_LABELS,
-} from '../utils/queue';
+import {PLAY_MODE_LABELS} from '../utils/queue';
 import {formatCountdown, formatDurationHuman} from '../utils/format';
 import {
   Cover,
   IconButton,
+  MarqueeText,
   PlayPauseButton,
   RepeatIcon,
   Screen,
+  ShuffleIcon,
 } from '../components/Common';
 import {SeekBar} from '../components/SeekBar';
-import {ActionSheetModal} from '../components/Modals';
 import {SleepTimerModal} from '../components/SleepTimerModal';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
 
-const PLAY_MODE_OPTIONS: PlayMode[] = ['shuffle', 'order', 'loop', 'one'];
+const PLAY_MODE_CYCLE: PlayMode[] = ['order', 'loop', 'one', 'shuffle'];
 
 export function PlayerScreen({navigation}: Props) {
   const {colors, fs, isLandscape, width, height} = useTheme();
@@ -37,6 +35,7 @@ export function PlayerScreen({navigation}: Props) {
     playMode,
     sleepTimer,
     sleepRemainingSec,
+    stopAfterTrack,
     buffering,
     errorMessage,
     togglePlay,
@@ -50,7 +49,6 @@ export function PlayerScreen({navigation}: Props) {
   } = usePlayer();
   const {favoriteSet, toggleFavorite, settings} = useLibrary();
   const [sleepSheet, setSleepSheet] = useState(false);
-  const [modeSheet, setModeSheet] = useState(false);
 
   const largeCover = useMemo(() => {
     if (isLandscape) {
@@ -82,26 +80,26 @@ export function PlayerScreen({navigation}: Props) {
   }
 
   const isFavorite = favoriteSet.has(currentSong.id);
-  const sleepActive = !!sleepTimer;
-  const sleepLabel =
-    sleepTimer?.kind === 'endOfTrack'
-      ? '播完关闭'
-      : sleepRemainingSec != null
-      ? `定时 ${formatCountdown(sleepRemainingSec)}`
-      : '定时关闭';
+  const sleepActive = !!sleepTimer || stopAfterTrack;
+  const sleepLabel = sleepTimer
+    ? `定时 ${formatCountdown(sleepRemainingSec ?? 0)}`
+    : stopAfterTrack
+    ? '播完关闭'
+    : '定时关闭';
 
   const infoBlock = (
     <>
-      <Text
-        numberOfLines={2}
-        style={{
-          color: colors.text,
-          fontSize: fs(22),
-          fontWeight: '800',
-          textAlign: isLandscape ? 'left' : 'center',
-        }}>
-        {currentSong.title}
-      </Text>
+      <View style={{alignItems: isLandscape ? 'flex-start' : 'center'}}>
+        <MarqueeText
+          text={currentSong.title}
+          style={{
+            color: colors.text,
+            fontSize: fs(19),
+            fontWeight: '800',
+            textAlign: isLandscape ? 'left' : 'center',
+          }}
+        />
+      </View>
       <Text
         numberOfLines={1}
         style={{
@@ -144,25 +142,27 @@ export function PlayerScreen({navigation}: Props) {
     </View>
   );
 
+  const cycleMode = () => {
+    const nextMode =
+      PLAY_MODE_CYCLE[(PLAY_MODE_CYCLE.indexOf(playMode) + 1) % PLAY_MODE_CYCLE.length];
+    setPlayMode(nextMode);
+    ToastAndroid.show(`播放模式：${PLAY_MODE_LABELS[nextMode]}`, ToastAndroid.SHORT);
+  };
+
   const controls = (
     <View style={styles.controls}>
-      {playMode === 'loop' || playMode === 'one' ? (
-        <Pressable
-          onPress={() => setModeSheet(true)}
-          hitSlop={6}
-          style={styles.modeButton}>
+      <Pressable onPress={cycleMode} hitSlop={6} style={styles.modeButton}>
+        {playMode === 'shuffle' ? (
+          <ShuffleIcon size={26} color={colors.accent} />
+        ) : playMode === 'loop' || playMode === 'one' ? (
           <RepeatIcon one={playMode === 'one'} size={26} color={colors.accent} />
-        </Pressable>
-      ) : (
-        <IconButton
-          label={PLAY_MODE_ICONS[playMode]}
-          size={44}
-          active={playMode !== 'order'}
-          color={playMode !== 'order' ? colors.accent : colors.textDim}
-          onPress={() => setModeSheet(true)}
-          hitSlop={6}
-        />
-      )}      <IconButton label="⏮" size={48} color={colors.text} onPress={prev} />
+        ) : (
+          <Text style={{color: colors.textDim, fontSize: fs(20), fontWeight: '600'}}>
+            →
+          </Text>
+        )}
+      </Pressable>
+      <IconButton label="⏮" size={48} color={colors.text} onPress={prev} />
       <PlayPauseButton playing={isPlaying} onPress={togglePlay} size={66} />
       <IconButton
         label="⏭"
@@ -275,22 +275,11 @@ export function PlayerScreen({navigation}: Props) {
         </View>
       )}
 
-      <ActionSheetModal
-        visible={modeSheet}
-        title="播放模式"
-        onClose={() => setModeSheet(false)}
-        items={PLAY_MODE_OPTIONS.map(mode => ({
-          label: PLAY_MODE_LABELS[mode],
-          hint: playMode === mode ? '当前' : undefined,
-          tone: playMode === mode ? 'accent' : 'default',
-          onPress: () => setPlayMode(mode),
-        }))}
-      />
-
       <SleepTimerModal
         visible={sleepSheet}
         timer={sleepTimer}
         remainingSec={sleepRemainingSec}
+        stopAfterTrack={stopAfterTrack}
         onSetMinutes={minutes => {
           setSleepTimer(minutes);
         }}

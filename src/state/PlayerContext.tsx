@@ -51,6 +51,8 @@ interface PlayerContextValue {
   playMode: PlayMode;
   sleepTimer: SleepTimer | null;
   sleepRemainingSec: number | null;
+  /** 是否开启「播放完当前歌曲后关闭」，与倒计时相互独立、可同时生效 */
+  stopAfterTrack: boolean;
   buffering: boolean;
   errorMessage: string | null;
   playQueue: (songs: Song[], startIndex: number, label?: string) => void;
@@ -91,6 +93,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
   const [shuffle, setShuffle] = useState(false);
   const [sleepTimer, setSleepTimerState] = useState<SleepTimer | null>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
+  const [stopAfterTrack, setStopAfterTrackState] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -296,9 +299,9 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
     [order, orderPos],
   );
 
-  // 睡眠定时：仅为「倒计时」类型每秒刷新；「播完关闭」由 onEnd 处理
+  // 睡眠定时：倒计时每秒刷新；「播完关闭」由 onEnd 处理，两者可同时生效
   useEffect(() => {
-    if (!sleepTimer || sleepTimer.kind !== 'duration') {
+    if (!sleepTimer) {
       setSleepRemainingSec(null);
       return;
     }
@@ -325,14 +328,13 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
     }
     const safeMinutes = Math.min(MAX_SLEEP_MINUTES, Math.round(minutes));
     setSleepTimerState({
-      kind: 'duration',
       minutes: safeMinutes,
       endAt: Date.now() + safeMinutes * 60_000,
     });
   }, []);
 
   const setStopAfterTrack = useCallback((enabled: boolean) => {
-    setSleepTimerState(enabled ? {kind: 'endOfTrack', minutes: 0, endAt: null} : null);
+    setStopAfterTrackState(enabled);
   }, []);
 
   const clearSleepTimer = useCallback(() => {
@@ -448,15 +450,15 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
   }, [durationMs]);
 
   const onEnd = useCallback(() => {
-    // 「播完当前歌曲后关闭」：不切下一首，直接暂停并清除定时
-    if (sleepTimer?.kind === 'endOfTrack') {
+    // 「播完当前歌曲后关闭」：本曲播完即暂停，不切下一首；倒计时定时保持不动
+    if (stopAfterTrack) {
       setIsPlaying(false);
-      setSleepTimerState(null);
+      setStopAfterTrackState(false);
       setPositionMs(durationMs || positionMs);
       return;
     }
     next(true);
-  }, [durationMs, next, positionMs, sleepTimer]);
+  }, [durationMs, next, positionMs, stopAfterTrack]);
 
   const onBuffer = useCallback((data: OnBufferData) => {
     setBuffering(!!data.isBuffering);
@@ -539,6 +541,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       playMode,
       sleepTimer,
       sleepRemainingSec,
+      stopAfterTrack,
       buffering,
       errorMessage,
       playQueue,
@@ -566,6 +569,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       playMode,
       sleepTimer,
       sleepRemainingSec,
+      stopAfterTrack,
       buffering,
       errorMessage,
       playQueue,

@@ -6,6 +6,7 @@ import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
 import {EmptyState, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
+import {useScrollIndicator} from '../components/ScrollIndicator';
 import {useBackToHomeTab} from '../utils/backHandling';
 
 export function SearchScreen() {
@@ -13,6 +14,7 @@ export function SearchScreen() {
   const {sortedSongs, favoriteSet, toggleFavorite} = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
+  const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [query, setQuery] = useState('');
 
   const results = useMemo(() => {
@@ -65,23 +67,27 @@ export function SearchScreen() {
           }
         />
       ) : (
-        <FlatList
-          data={results}
-          keyExtractor={item => item.id}
-          renderItem={({item, index}) => (
-            <SongRow
-              song={item}
-              favorite={favoriteSet.has(item.id)}
-              active={currentSong?.id === item.id}
-              onPress={() => playQueue(results, index, `搜索「${query.trim()}」`)}
-              onToggleFavorite={() => toggleFavorite(item.id)}
-            />
-          )}
-          contentContainerStyle={{paddingBottom: 24}}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator
-          persistentScrollbar
-        />
+        <View style={{flex: 1}}>
+          <FlatList
+            data={results}
+            keyExtractor={item => item.id}
+            renderItem={({item, index}) => (
+              <SongRow
+                song={item}
+                favorite={favoriteSet.has(item.id)}
+                active={currentSong?.id === item.id}
+                onPress={() => playQueue(results, index, `搜索「${query.trim()}」`)}
+                onToggleFavorite={() => toggleFavorite(item.id)}
+              />
+            )}
+            contentContainerStyle={{paddingBottom: 24}}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            onScroll={onScroll}
+            scrollEventThrottle={32}
+          />
+          {indicator}
+        </View>
       )}
     </Screen>
   );

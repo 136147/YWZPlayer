@@ -37,6 +37,7 @@ export function SleepTimerModal({
   visible,
   timer,
   remainingSec,
+  stopAfterTrack,
   onSetMinutes,
   onSetStopAfterTrack,
   onClear,
@@ -45,6 +46,7 @@ export function SleepTimerModal({
   visible: boolean;
   timer: SleepTimer | null;
   remainingSec: number | null;
+  stopAfterTrack: boolean;
   onSetMinutes: (minutes: number) => void;
   onSetStopAfterTrack: (enabled: boolean) => void;
   onClear: () => void;
@@ -58,14 +60,13 @@ export function SleepTimerModal({
     if (!visible) {
       return;
     }
-    const current = timer?.kind === 'duration' ? timer.minutes : 60;
+    const current = timer?.minutes ?? 60;
     setHours(Math.floor(current / 60));
     setMinutes(current % 60);
   }, [visible, timer]);
 
   const totalMinutes = hours * 60 + minutes;
   const valid = totalMinutes >= 1 && totalMinutes <= MAX_HOURS * 60;
-  const stopAfterTrack = timer?.kind === 'endOfTrack';
 
   const stepHours = (delta: number) =>
     setHours(previous => Math.min(MAX_HOURS, Math.max(0, previous + delta)));
@@ -138,7 +139,7 @@ export function SleepTimerModal({
               到点自动暂停；最多可设置 6 小时
             </Text>
 
-            {timer ? (
+            {timer || stopAfterTrack ? (
               <View
                 style={[
                   styles.statusCard,
@@ -147,13 +148,22 @@ export function SleepTimerModal({
                     borderColor: colors.border,
                   },
                 ]}>
-                <Text style={{color: colors.accent, fontSize: fs(12)}}>
-                  {timer.kind === 'endOfTrack'
-                    ? '当前：播完当前歌曲后关闭'
-                    : `当前：${formatMinutesLabel(timer.minutes)} · 剩余 ${formatCountdown(
-                        remainingSec ?? 0,
-                      )}`}
-                </Text>
+                {timer ? (
+                  <Text style={{color: colors.accent, fontSize: fs(12)}}>
+                    当前：{formatMinutesLabel(timer.minutes)} · 剩余{' '}
+                    {formatCountdown(remainingSec ?? 0)}
+                  </Text>
+                ) : null}
+                {stopAfterTrack ? (
+                  <Text
+                    style={{
+                      color: colors.accent,
+                      fontSize: fs(12),
+                      marginTop: timer ? 3 : 0,
+                    }}>
+                    已开启：播放完当前歌曲后关闭
+                  </Text>
+                ) : null}
               </View>
             ) : null}
 
@@ -169,8 +179,7 @@ export function SleepTimerModal({
             </Text>
             <View style={styles.chips}>
               {QUICK_MINUTES.map(value => {
-                const active =
-                  timer?.kind === 'duration' && timer.minutes === value;
+                const active = !!timer && timer.minutes === value;
                 return (
                   <Pressable
                     key={value}

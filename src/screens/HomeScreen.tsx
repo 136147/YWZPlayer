@@ -1,7 +1,8 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {
   FlatList,
   Linking,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -25,6 +26,7 @@ import {
 } from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {SongSectionList} from '../components/SongSectionList';
+import {useScrollIndicator} from '../components/ScrollIndicator';
 import {ActionSheetModal, PlaylistPickerModal} from '../components/Modals';
 
 type Props = BottomTabScreenProps<TabParamList, 'Home'>;
@@ -55,11 +57,25 @@ export function HomeScreen({navigation}: Props) {
     createPlaylist,
     addToPlaylist,
     settings,
+    updateSettings,
   } = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
+  const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [moreSong, setMoreSong] = useState<Song | null>(null);
   const [pickerSong, setPickerSong] = useState<Song | null>(null);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [sortMenuPos, setSortMenuPos] = useState<{top: number; right: number} | null>(
+    null,
+  );
+  const sortRowRef = useRef<View>(null);
+
+  const openSortMenu = useCallback(() => {
+    sortRowRef.current?.measureInWindow((x, y, w, h) => {
+      setSortMenuPos({top: y + h + 6, right: 16});
+    });
+    setSortOpen(true);
+  }, []);
 
   const onPlay = useCallback(
     (songId: string) => {
@@ -149,10 +165,13 @@ export function HomeScreen({navigation}: Props) {
         </View>
       ) : null}
 
-      <SectionHeader
-        title={`全部歌曲${songs.length > 0 ? ` · ${songs.length}` : ''}`}
-        actionLabel={songs.length > 0 ? SORT_LABELS[settings.sort] : undefined}
-      />
+      <View ref={sortRowRef} collapsable={false}>
+        <SectionHeader
+          title={`全部歌曲${songs.length > 0 ? ` · ${songs.length}` : ''}`}
+          actionLabel={songs.length > 0 ? `${SORT_LABELS[settings.sort]} ▾` : undefined}
+          onAction={openSortMenu}
+        />
+      </View>
     </View>
   );
 
@@ -188,25 +207,77 @@ export function HomeScreen({navigation}: Props) {
 
   return (
     <Screen>
+      {header}
       {grouped ? (
         <SongSectionList
           songs={sortedSongs}
-          ListHeaderComponent={header}
           renderItem={song => renderSongRow(song)}
         />
       ) : (
-        <FlatList
-          data={sortedSongs}
-          keyExtractor={item => item.id}
-          ListHeaderComponent={header}
-          renderItem={({item}) => renderSongRow(item)}
-          contentContainerStyle={{paddingBottom: 24}}
-          initialNumToRender={24}
-          windowSize={7}
-          showsVerticalScrollIndicator
-          persistentScrollbar
-        />
+        <View style={{flex: 1}}>
+          <FlatList
+            data={sortedSongs}
+            keyExtractor={item => item.id}
+            renderItem={({item}) => renderSongRow(item)}
+            contentContainerStyle={{paddingBottom: 24}}
+            initialNumToRender={24}
+            windowSize={7}
+            showsVerticalScrollIndicator={false}
+            onScroll={onScroll}
+            scrollEventThrottle={32}
+          />
+          {indicator}
+        </View>
       )}
+
+      <Modal
+        visible={sortOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSortOpen(false)}>
+        <Pressable style={{flex: 1}} onPress={() => setSortOpen(false)}>
+          {sortMenuPos ? (
+            <Pressable
+              onPress={() => {}}
+              style={[
+                styles.sortMenu,
+                {
+                  position: 'absolute',
+                  top: sortMenuPos.top,
+                  right: sortMenuPos.right,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}>
+              {(['title', 'artist', 'added'] as SortMode[]).map(mode => {
+                const active = settings.sort === mode;
+                return (
+                  <Pressable
+                    key={mode}
+                    onPress={() => {
+                      updateSettings({sort: mode});
+                      setSortOpen(false);
+                    }}
+                    style={styles.sortItem}>
+                    <Text
+                      style={{
+                        color: active ? colors.accent : colors.text,
+                        fontSize: fs(13),
+                        fontWeight: active ? '700' : '500',
+                      }}>
+                      {SORT_LABELS[mode]}
+                    </Text>
+                    {active ? (
+                      <Text style={{color: colors.accent, fontSize: fs(12)}}>✓</Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </Pressable>
+          ) : null}
+        </Pressable>
+      </Modal>
+
       <ActionSheetModal
         visible={moreSong != null}
         title={moreSong?.title}
@@ -282,5 +353,18 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 10,
     padding: 12,
+  },
+  sortMenu: {
+    minWidth: 172,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 6,
+  },
+  sortItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
 });
