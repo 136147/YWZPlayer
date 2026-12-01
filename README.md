@@ -133,7 +133,7 @@ Tests:       47 passed, 47 total
 
 ## 与 AView 的关系
 
-本项目参考 [AView](https://github.com/) 的 React Native + 新架构工程实践与"深色 + 金色"设计语言搭建，但完全面向**音频播放**场景重写：
+本项目参考 AView 的 React Native + 新架构工程实践与"深色 + 金色"设计语言搭建，但完全面向**音频播放**场景重写：
 
 - 移除全部 TV/Leanback 相关代码、TV 按键桥接与视频详情页；
 - 以 `MusicScannerModule` 替换视频扫描模块，新增权限/歌词/屏幕方向等能力；
