@@ -1,5 +1,7 @@
-import React from 'react';
+import React, {memo} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
+
+import {reportSongRowHeight} from './rowMetrics';
 
 import type {Song} from '../types';
 import {useTheme} from '../theme/theme';
@@ -24,7 +26,7 @@ interface SongRowProps {
   onMore?: () => void;
 }
 
-export function SongRow({
+function SongRowBase({
   song,
   index,
   active,
@@ -41,6 +43,8 @@ export function SongRow({
       onPress={onPress}
       onLongPress={onMore}
       delayLongPress={350}
+      // 量一次真实行高给 getItemLayout 用（行高依赖 fs() 缩放，不能写死）
+      onLayout={event => reportSongRowHeight(event.nativeEvent.layout.height)}
       style={({pressed}) => [
         styles.row,
         {
@@ -137,6 +141,10 @@ export function SongRow({
     </Pressable>
   );
 }
+
+// 行组件在列表里被大量复用：滚动、扫描进度、播放状态刷新都会让父级重渲染，
+// memo 让 props 没变的行直接跳过（列表越长越明显）。
+export const SongRow = memo(SongRowBase);
 
 const styles = StyleSheet.create({
   row: {

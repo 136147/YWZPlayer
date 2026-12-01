@@ -28,6 +28,7 @@ import {
 import searchIcon from '../assets/icons/search.png';
 import musicNoteIcon from '../assets/icons/music_note.png';
 import {SongRow} from '../components/SongRow';
+import {useSongRowLayout} from '../components/rowMetrics';
 import {SongSectionList} from '../components/SongSectionList';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {
@@ -70,6 +71,8 @@ export function HomeScreen({navigation}: Props) {
   const insets = useSafeAreaInsets();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const listRef = useRef<FlatList<Song>>(null);
+  // 行高测量到之后才传 getItemLayout：列表不再逐行测量，定位一次到位
+  const {getItemLayout} = useSongRowLayout();
   // 首次定位完成前先把列表藏起来：用户看到的第一帧就已经在正确位置，
   // 不会出现"列表自己滚到当前歌曲"的过程（v1.1.22 需求）。
   const [listRevealed, setListRevealed] = useState(false);
@@ -255,6 +258,7 @@ export function HomeScreen({navigation}: Props) {
             ref={listRef}
             data={sortedSongs}
             keyExtractor={item => item.id}
+            getItemLayout={getItemLayout}
             renderItem={({item}) => renderSongRow(item)}
             contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
             initialNumToRender={24}

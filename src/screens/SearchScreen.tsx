@@ -1,4 +1,10 @@
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {FlatList, StyleSheet, Text, TextInput, View} from 'react-native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useNavigation} from '@react-navigation/native';
@@ -12,6 +18,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EmptyState, Screen} from '../components/Common';
 import searchIcon from '../assets/icons/search.png';
 import {SongRow} from '../components/SongRow';
+import {useSongRowLayout} from '../components/rowMetrics';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {
   makeScrollToIndexFailed,
@@ -38,9 +45,13 @@ export function SearchScreen() {
   const [moreSong, setMoreSong] = useState<Song | null>(null);
   const [pickerSong, setPickerSong] = useState<Song | null>(null);
   const listRef = useRef<FlatList<Song>>(null);
+  // 行高测量到之后才传 getItemLayout：定位不必逐行测量，滚动更稳
+  const {getItemLayout} = useSongRowLayout();
+  // 过滤用「延迟值」：输入框按键立即回显，几千首的全量过滤落在低优先级渲染里
+  const deferredQuery = useDeferredValue(query);
 
   const results = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
+    const keyword = deferredQuery.trim().toLowerCase();
     if (!keyword) {
       return sortedSongs;
     }
@@ -50,17 +61,20 @@ export function SearchScreen() {
         .toLowerCase()
         .includes(keyword),
     );
-  }, [query, sortedSongs]);
+  }, [deferredQuery, sortedSongs]);
 
   // 和首页一致：进入/返回搜索页时定位到正在播放的歌。
   // 搜索结果每变一次都先隐藏列表、定位好再显示（用户：搜索完等一下、别闪跳）。
   const [revealedFor, setRevealedFor] = useState<string | null>(null);
-  const revealResults = useCallback(() => setRevealedFor(query), [query]);
+  const revealResults = useCallback(
+    () => setRevealedFor(deferredQuery),
+    [deferredQuery],
+  );
   useAutoScrollToCurrent(listRef, results, currentSong?.id, 0.4, {
     onPositioned: revealResults,
-    resetKey: query,
+    resetKey: deferredQuery,
   });
-  const resultsRevealed = revealedFor === query;
+  const resultsRevealed = revealedFor === deferredQuery;
 
   return (
     <Screen>
@@ -104,6 +118,7 @@ export function SearchScreen() {
             ref={listRef}
             data={results}
             keyExtractor={item => item.id}
+            getItemLayout={getItemLayout}
             renderItem={({item, index}) => (
               // 与首页同一套行组件与「⋯」菜单能力（收藏 / 添加到歌单 / 打开播放页）
               <SongRow
