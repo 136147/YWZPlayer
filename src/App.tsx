@@ -77,6 +77,12 @@ function Tabs() {
   const {colors, fs, ss} = useTheme();
   return (
     <Tab.Navigator
+      // 关键：Tab 导航器默认 backBehavior="firstRoute" 会在「非首页 Tab」时把返回键
+      // 变成"切回首页"并返回 true，抢在 App 级监听之前消费掉一次按键（RN 监听是
+      // LIFO，导航容器后注册先执行）→ 用户在搜索/歌单/设置页按两次返回只看到一次
+      // 切首页，表现为「两次返回退出有时生效有时不生效」。这里关掉它，返回键统一
+      // 交给 utils/backHandling.ts 的 App 级状态机处理。
+      backBehavior="none"
       detachInactiveScreens={false}
       tabBar={props => <AppTabBar {...props} />}
       screenOptions={({route}) => ({

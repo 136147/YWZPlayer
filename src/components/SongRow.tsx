@@ -100,7 +100,15 @@ export function SongRow({
           </View>
         ) : null}
       </View>
-      <Text style={{color: colors.textFaint, fontSize: fs(10), marginRight: 4}}>
+      {/* 时长给固定宽度并右对齐：比例字体的数字宽度不一，不定宽会让「词」列随每行时长左右偏移 */}
+      <Text
+        style={{
+          color: colors.textFaint,
+          fontSize: fs(10),
+          width: fs(31),
+          textAlign: 'right',
+          marginRight: 4,
+        }}>
         {formatDuration(song.durationMs)}
       </Text>
       {onToggleFavorite ? (
@@ -150,7 +158,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 3,
     paddingVertical: 0,
-    marginRight: 6,
   },
   action: {
     paddingHorizontal: 4,

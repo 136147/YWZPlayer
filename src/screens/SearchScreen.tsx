@@ -53,9 +53,7 @@ export function SearchScreen() {
   }, [query, sortedSongs]);
 
   // 和首页一致：进入/返回搜索页时定位到正在播放的歌
-  useAutoScrollToCurrent(listRef, results, currentSong?.id, 0.4, {
-    visibleScroll: false,
-  });
+  useAutoScrollToCurrent(listRef, results, currentSong?.id);
 
   return (
     <Screen>
