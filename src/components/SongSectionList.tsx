@@ -57,10 +57,12 @@ export function SongSectionList({
   // 分组结果放进 ref：songs 常常每帧都是新数组，进 deps 会让 focus 定位反复重跑
   const groupedRef = useRef(grouped);
   groupedRef.current = grouped;
+  // 同一首歌只在首次进入时定位一次；来回切页不再重复滚动（用户反馈"闪动跳转"）
+  const lastScrolledIdRef = useRef<string | undefined>(undefined);
 
   useFocusEffect(
     useCallback(() => {
-      if (!activeSongId) {
+      if (!activeSongId || lastScrolledIdRef.current === activeSongId) {
         return;
       }
       const groups = groupedRef.current;
@@ -78,6 +80,7 @@ export function SongSectionList({
         return;
       }
       const timer = setTimeout(() => {
+        lastScrolledIdRef.current = activeSongId;
         try {
           listRef.current?.scrollToLocation({
             sectionIndex,
@@ -87,6 +90,7 @@ export function SongSectionList({
           });
         } catch {
           // 首帧还没测量行高时会抛错，放弃这一次定位，下次 focus 再试
+          lastScrolledIdRef.current = undefined;
         }
       }, 80);
       return () => clearTimeout(timer);

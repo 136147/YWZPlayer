@@ -362,12 +362,12 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   actions: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 20,
     marginTop: 10,
   },
   actionsRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     alignItems: 'center',
     gap: 6,
   },

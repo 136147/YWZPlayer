@@ -19,8 +19,8 @@ android {
         applicationId "com.ywzplayer"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 26
-        versionName "1.1.14"
+        versionCode 27
+        versionName "1.1.15"
     }
     signingConfigs {
         debug {

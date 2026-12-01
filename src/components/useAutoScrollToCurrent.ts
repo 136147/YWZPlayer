@@ -22,10 +22,13 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
 ) {
   const dataRef = useRef(data);
   dataRef.current = data;
+  // 记住上一次已经定位过的歌曲：同一首歌再次获得焦点时不再重复滚动。
+  // 用户反馈：在主页/搜索/队列之间来回切页时，列表每次都被拽到当前歌曲，视觉上"闪动跳转"很明显。
+  const lastScrolledIdRef = useRef<string | undefined>(undefined);
 
   useFocusEffect(
     useCallback(() => {
-      if (!currentSongId) {
+      if (!currentSongId || lastScrolledIdRef.current === currentSongId) {
         return;
       }
       const list = dataRef.current;
@@ -38,6 +41,7 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
       }
       // 等一帧让列表完成布局，否则首帧 scrollToIndex 可能拿到 0 高度
       const timer = setTimeout(() => {
+        lastScrolledIdRef.current = currentSongId;
         listRef.current?.scrollToIndex({index, animated: false, viewPosition});
       }, 80);
       return () => clearTimeout(timer);
