@@ -82,9 +82,10 @@ export function HomeScreen({navigation}: Props) {
       const index = sortedSongs.findIndex(song => song.id === songId);
       if (index >= 0) {
         playQueue(sortedSongs, index, '全部歌曲');
+        stackNavigation.navigate('Player');
       }
     },
-    [playQueue, sortedSongs],
+    [playQueue, sortedSongs, stackNavigation],
   );
 
   const header = (

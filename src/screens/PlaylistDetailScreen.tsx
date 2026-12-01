@@ -59,7 +59,10 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
         </View>
         {songs.length > 0 ? (
           <Pressable
-            onPress={() => playQueue(songs, 0, `歌单：${playlist.name}`)}
+            onPress={() => {
+              playQueue(songs, 0, `歌单：${playlist.name}`);
+              navigation.navigate('Player');
+            }}
             style={({pressed}) => [
               styles.playAll,
               {backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1},
@@ -89,7 +92,10 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
                 index={index}
                 favorite={favoriteSet.has(item.id)}
                 active={currentSong?.id === item.id}
-                onPress={() => playQueue(songs, index, `歌单：${playlist.name}`)}
+                onPress={() => {
+                  playQueue(songs, index, `歌单：${playlist.name}`);
+                  navigation.navigate('Player');
+                }}
                 onToggleFavorite={() => toggleFavorite(item.id)}
                 onMore={() => setSelected(item)}
               />

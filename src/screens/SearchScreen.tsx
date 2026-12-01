@@ -1,6 +1,9 @@
 import React, {useMemo, useState} from 'react';
 import {FlatList, StyleSheet, Text, TextInput, View} from 'react-native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {useNavigation} from '@react-navigation/native';
 
+import type {RootStackParamList} from '../navigation/types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
@@ -11,6 +14,8 @@ import {useBackToHomeTab} from '../utils/backHandling';
 
 export function SearchScreen() {
   useBackToHomeTab();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {sortedSongs, favoriteSet, toggleFavorite} = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   const {colors, fs} = useTheme();
@@ -76,7 +81,10 @@ export function SearchScreen() {
                 song={item}
                 favorite={favoriteSet.has(item.id)}
                 active={currentSong?.id === item.id}
-                onPress={() => playQueue(results, index, `搜索「${query.trim()}」`)}
+                onPress={() => {
+                  playQueue(results, index, `搜索「${query.trim()}」`);
+                  navigation.navigate('Player');
+                }}
                 onToggleFavorite={() => toggleFavorite(item.id)}
               />
             )}

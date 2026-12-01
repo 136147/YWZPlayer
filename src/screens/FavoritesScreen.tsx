@@ -34,7 +34,10 @@ export function FavoritesScreen({navigation}: Props) {
         </View>
         {favoriteSongs.length > 0 ? (
           <Pressable
-            onPress={() => playQueue(favoriteSongs, 0, '我的收藏')}
+            onPress={() => {
+              playQueue(favoriteSongs, 0, '我的收藏');
+              navigation.navigate('Player');
+            }}
             style={({pressed}) => [
               styles.playAll,
               {backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1},
@@ -64,7 +67,10 @@ export function FavoritesScreen({navigation}: Props) {
                 index={index}
                 favorite={favoriteSet.has(item.id)}
                 active={currentSong?.id === item.id}
-                onPress={() => playQueue(favoriteSongs, index, '我的收藏')}
+                onPress={() => {
+                  playQueue(favoriteSongs, index, '我的收藏');
+                  navigation.navigate('Player');
+                }}
                 onToggleFavorite={() => toggleFavorite(item.id)}
               />
             )}

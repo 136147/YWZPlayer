@@ -73,7 +73,10 @@ export function QueueScreen({navigation}: Props) {
                 index={index}
                 active={currentSong?.id === item.id}
                 playing={currentSong?.id === item.id}
-                onPress={() => playQueue(queue, index, '播放队列')}
+                onPress={() => {
+                  playQueue(queue, index, '播放队列');
+                  navigation.navigate('Player');
+                }}
                 onMore={() => setSelected(item)}
               />
             )}
