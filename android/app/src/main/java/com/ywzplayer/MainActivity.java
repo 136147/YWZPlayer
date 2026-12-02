@@ -1,9 +1,12 @@
 package com.ywzplayer;
 
+import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Window;
 import android.widget.Toast;
 
 import androidx.core.view.WindowCompat;
@@ -33,7 +36,30 @@ public class MainActivity extends ReactActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        forceEdgeToEdge();
         hideNavigationBar();
+    }
+
+    /**
+     * 强制窗口拉到「边到边」（edge-to-edge）。
+     *
+     * Android 15+（targetSdk 35+）由系统强制 edge-to-edge；旧系统（例如 Android 14 的
+     * VIVO）默认仍会把窗口缩进到系统导航条之上，于是 Tab 栏下面会露出系统导航栏区域，
+     * VIVO 在那条区域上画灰色渐变/阴影，表现为「底部多出一条明显空白」。这里显式关闭
+     * decorFits，让 RN 布局一直铺到屏幕物理底部，由 Tab 栏用 insets.bottom 自己让位；
+     * 同时关掉系统给透明导航栏加的对比度遮罩（Android 10+），并把旧系统的导航栏置透明，
+     * 避免主题里的 navigationBarColor 又画出一条黑带。
+     */
+    @SuppressWarnings("deprecation")
+    private void forceEdgeToEdge() {
+        Window window = getWindow();
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setNavigationBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT < 35) {
+            window.setNavigationBarColor(Color.TRANSPARENT);
+        }
     }
 
     /** 全屏手势条：隐藏底部系统导航条，侧滑可临时呼出，随后自动隐藏 */

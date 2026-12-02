@@ -27,6 +27,13 @@ export const NATIVE_ADOPT_GUARD_MS = 800;
 export const NATIVE_POSITION_TOLERANCE_MS = 1200;
 /** 快照进度小于该值且本地进度靠后 → 认为播放器被重置，需要 seek 回去 */
 export const NATIVE_RESET_MIN_MS = 1500;
+/**
+ * 刚换过源的一小段时间内，原生快照里的「进度」不可信：换源那一瞬间 ExoPlayer 还
+ * 报着上一首的位置（日志 23:54:25 换歌后快照 uri 已是新曲、position 却还是上一首
+ * 的 196895），若当成 position-drift 采纳，新曲就会「从上一首播放到的位置开始播」。
+ * 这段时间只对表「哪首」以外什么都不做。
+ */
+export const NATIVE_SWITCH_FRESH_MS = 2500;
 
 /** 这次换源是否应该合并到尾部（连点中） */
 export function shouldCoalesceBgSwitch(now: number, lastSwitchAt: number): boolean {
@@ -55,6 +62,8 @@ export interface NativeAdoptDecision {
 /**
  * 用原生快照校准本地状态（只对齐「哪首、播到哪」，不改在播状态）。
  * - 快照里的歌不在队列里 → 什么都没法对齐，保持本地（返回全 null）。
+ * - 刚换过源（sourceSwitchAgoMs 很小）→ 快照进度多半还是上一首的，整份快照都不采纳，
+ *   等播放器落定（详见 NATIVE_SWITCH_FRESH_MS）。
  * - 快照的歌 != 本地曲目：用户没有更近的手动切歌 → 采纳原生那首（通知栏/音频/播放页
  *   从此一致），曲目变了就把位置也带过去；本地刚手动切过则忽略这次快照。
  * - 同一首：进度只在偏差较大时用快照纠正，播放器被归零时用本地进度 seek 回去。
@@ -67,11 +76,18 @@ export function decideNativeAdopt(input: {
   localPositionMs: number;
   /** 用户最近一次手动切歌距现在多少毫秒 */
   manualNavAgoMs: number;
+  /** 距最近一次换歌（自动/手动都算）多少毫秒 */
+  sourceSwitchAgoMs: number;
 }): NativeAdoptDecision {
-  const { snapshot, songUris, orderPos, localPositionMs, manualNavAgoMs } = input;
+  const { snapshot, songUris, orderPos, localPositionMs, manualNavAgoMs, sourceSwitchAgoMs } = input;
   if (!snapshot.uri) {
     // 原生侧还没有曲目（服务刚起、或还没收到第一份状态）：不做任何推断
     return { orderPos: null, playing: null, seekTo: null, reason: 'no-native-uri' };
+  }
+  if (sourceSwitchAgoMs < NATIVE_SWITCH_FRESH_MS) {
+    // 刚换歌：快照里的 uri/进度正处在「旧曲 → 新曲」的中间态，采纳会把歌拉回旧曲，
+    // 或把旧曲进度 seek 进新曲。换源瞬间收到的广播一律忽略，交给 onProgress 正常对齐。
+    return { orderPos: null, playing: null, seekTo: null, reason: 'fresh-source' };
   }
   const idx = songUris.findIndex(uri => !!uri && uri === snapshot.uri);
   if (idx < 0) {

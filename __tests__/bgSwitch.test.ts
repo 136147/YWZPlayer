@@ -2,6 +2,7 @@ import {
   BG_SWITCH_COALESCE_MS,
   NATIVE_ADOPT_GUARD_MS,
   NATIVE_POSITION_TOLERANCE_MS,
+  NATIVE_SWITCH_FRESH_MS,
   decideNativeAdopt,
   resolveRestoreIndex,
   shouldCoalesceBgSwitch,
@@ -34,6 +35,7 @@ describe('decideNativeAdopt', () => {
     orderPos: 1,
     localPositionMs: 30000,
     manualNavAgoMs: 60000,
+    sourceSwitchAgoMs: 60000,
   };
 
   it('快照和本地是同一首、进度也对得上 → 什么都不改', () => {
@@ -136,6 +138,54 @@ describe('decideNativeAdopt', () => {
     });
     expect(decision.reason).toBe('position-drift');
     expect(decision.seekTo).toBe(30000 + NATIVE_POSITION_TOLERANCE_MS + 1);
+  });
+
+  it('刚换歌时快照进度还挂在上一首 → 不 seek，新曲从 0 开始（日志 23:54:25 回归）', () => {
+    const decision = decideNativeAdopt({
+      ...base,
+      localPositionMs: 0,
+      sourceSwitchAgoMs: NATIVE_SWITCH_FRESH_MS - 1,
+      snapshot: {
+        uri: 'file:///a2.mp3',
+        isPlaying: true,
+        // 上一首的结束位置：换源瞬间原生仍报这个值
+        positionMs: 196895,
+        durationMs: 234004,
+      },
+    });
+    expect(decision.reason).toBe('fresh-source');
+    expect(decision.seekTo).toBeNull();
+    expect(decision.orderPos).toBeNull();
+  });
+
+  it('刚换歌时快照 uri 还是旧曲 → 也不采纳，避免界面被拉回上一首', () => {
+    const decision = decideNativeAdopt({
+      ...base,
+      sourceSwitchAgoMs: 0,
+      snapshot: {
+        uri: 'file:///a3.mp3',
+        isPlaying: true,
+        positionMs: 5000,
+        durationMs: 180000,
+      },
+    });
+    expect(decision.reason).toBe('fresh-source');
+    expect(decision.orderPos).toBeNull();
+    expect(decision.seekTo).toBeNull();
+  });
+
+  it('换源落定之后再按原规则对表（fresh 窗口外不受影响）', () => {
+    const decision = decideNativeAdopt({
+      ...base,
+      sourceSwitchAgoMs: NATIVE_SWITCH_FRESH_MS,
+      snapshot: {
+        uri: 'file:///a2.mp3',
+        isPlaying: true,
+        positionMs: 31000,
+        durationMs: 200000,
+      },
+    });
+    expect(decision.reason).toBe('in-sync');
   });
 
   it('快照里的歌不在队列里 → 保持本地不动', () => {

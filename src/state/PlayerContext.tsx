@@ -166,6 +166,11 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
   const diagSongRef = useRef<string>('');
   // 当前曲目 uri（给诊断与回前台对表用，避免闭包过期）
   const currentUriRef = useRef<string | null>(null);
+  // 换歌检测：上一次真正落定的曲目 uri，用于在「切歌那一瞬间」作废旧曲的进度状态。
+  const lastSongUriRef = useRef<string | null>(null);
+  // 距最近一次换歌（自动续播/手动切歌都算）的时间戳：换源瞬间原生快照的进度还
+  // 挂在上一首上（日志 23:54:25 快照 seek=196895 即上一首结束位置），不能拿来对表。
+  const lastSourceSwitchAtRef = useRef(0);
   // 回前台后的「进度回退」守卫：拿到 active 时的进度；若播放器在几秒内从中途回到 0
   // （原生被重新 prepare 过一次），就把进度拨回原处，避免「进 App 从头开始」。
   const resumeGuardRef = useRef<{at: number; pos: number} | null>(null);
@@ -301,6 +306,20 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
   useEffect(() => {
     diagSongRef.current = currentSong ? `${currentSong.id}:${currentSong.title}` : '';
     diag('song', `now=${diagSongRef.current} playing=${isPlayingRef.current} app=${appStateRef.current}`);
+  }, [currentSong]);
+
+  // 换歌的那一帧作废旧曲残留的进度类状态：
+  // - resumeGuard（回前台进度守卫）留着的话，新曲进度从 0 起来会被它 seek 回旧曲的位置
+  //   （日志 23:55:26 resume-recover from=0 to=253322，新歌从 4:13 开始）；
+  // - 同时记录换歌时刻，让 reconcileNative 在换源落定前不采纳原生快照的进度。
+  useEffect(() => {
+    const uri = currentSong?.uri ?? null;
+    const previous = lastSongUriRef.current;
+    lastSongUriRef.current = uri;
+    if (uri && previous && uri !== previous) {
+      lastSourceSwitchAtRef.current = Date.now();
+      resumeGuardRef.current = null;
+    }
   }, [currentSong]);
 
   // 恢复上次播放（暂停状态，等待用户点击继续
@@ -640,6 +659,9 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       if (order.length === 0) {
         return;
       }
+      // 切歌即作废旧曲的「回前台进度守卫」：新曲进度从 0 起来时，守卫会把旧曲的
+      // 进度 seek 回来（日志 23:55:26 resume-recover from=0 to=253322 就是这个）。
+      resumeGuardRef.current = null;
       // 同一手势的重复回调（通知栏广播重复到达 / 事件重复派发）只认第一次；
       // onEnd 触发的自动切歌不参与去抖，也不刷新时间戳
       if (!fromEndRef.current) {
@@ -691,6 +713,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       if (order.length === 0) {
         return;
       }
+      resumeGuardRef.current = null;
       const now = Date.now();
       if (now - manualNavAtRef.current < 250) {
         diag('nav', `prev-dedup gap=${now - manualNavAtRef.current}`);
@@ -1083,6 +1106,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
           orderPos: orderPosRef.current,
           localPositionMs: positionRef.current,
           manualNavAgoMs: Date.now() - manualNavAtRef.current,
+          sourceSwitchAgoMs: Date.now() - lastSourceSwitchAtRef.current,
         });
         // 每次都记：上一轮就是因为 in-sync 分支不透日志，静默改了在播状态没被看见
         diag(
