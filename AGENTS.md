@@ -7,13 +7,20 @@ React Native 0.85.3 + Hermes 的本地音乐播放器（Android，minSdk 24 / ta
 
 1. **禁止执行 `android\gradlew.bat`、`./gradlew`。** wrapper 会联网下载 `gradle-8.14.1-all.zip`，
    本机 Java 端 TLS 校验失败（`PKIX path building failed`），新对话必现。
-2. 打包统一用：
+2. 打包统一用（唯一入口，禁止直接跑 gradlew）：
 
    ```powershell
-   npm run apk        # release，默认 arm64-v8a，跳过 lint，不联网
+   npm run apk:test   # 打测试包（给用户装机自测）：release + arm64-v8a + -StopDaemon，唯一推荐
+   npm run apk        # 手动终端跑；自动化/后台作业里会卡住，见下
    npm run apk:all    # 三个 ABI + universal（发版用）
    npm run apk:debug  # debug 包
    ```
+
+   - `apk:test` == `scripts/build-apk.ps1 -Abi arm64-v8a -StopDaemon`。
+   - **为什么不用裸 `npm run apk` 打测试包**：Gradle daemon 构建完不退出、且持有 stdout，自动化/后台作业会一直等不到“结束”，表现为卡死；本环境的后台 pwsh 作业还会在约 10 秒后被强杀（`killed before exit`），所以既卡又白等。
+   - **自动化会话必须前台执行**（`run_in_background: false`），`timeoutMs` 给 ≥ 600000（本机增量约 2~3 分钟，首次/改 native 约 11 分钟）；不要丢后台。
+   - 成功判据：输出的 `BUILD SUCCESSFUL` + 根目录出现 `YWZPlayer-<version>-<abi>.apk`；失败先看 Gradle 最后 30 行。
+   - 代价：`-StopDaemon` 会停掉常驻 daemon，下次构建多花几十秒冷启动；自动化可靠性优先于这点时间。
 
    实现：`scripts/build-apk.ps1`。它直连本机已解压的 Gradle 8.14.1
    （`D:\Android\gradle-8.14.5\gradle_cache\wrapper\dists\gradle-8.14.1-all\<hash>\gradle-8.14.1\bin\gradle.bat`），

@@ -19,7 +19,8 @@
 ## 2. 常用命令
 
 ```powershell
-npm run apk                  # release，默认只编 arm64-v8a（真机主流架构，最快）
+npm run apk:test             # 打测试包（给用户装机自测）：release + arm64-v8a + -StopDaemon，唯一推荐
+npm run apk                  # release，默认只编 arm64-v8a（真机主流架构，最快；手动终端用）
 npm run apk:arm64            # 显式只打 arm64-v8a（scripts/build-apk-arm64.ps1，等价于 apk）
 npm run apk:all              # release，三个 ABI（armeabi-v7a / arm64-v8a / x86_64）+ universal（发版用）
 npm run apk:debug            # debug 包
@@ -28,6 +29,17 @@ npm run apk -- -WithLint     # 需要 lintVital 时（慢，默认跳过）
 npm run apk -- -NoCopy       # 产物只留在 android/app/build/outputs/apk/，不拷到根目录
 npm run apk -- -Profile      # 额外生成 Gradle 性能报告
 ```
+
+### 打测试包（AI/自动化会话必须走这个）
+
+```powershell
+npm run apk:test   # == scripts/build-apk.ps1 -Abi arm64-v8a -StopDaemon
+```
+
+- **必须前台执行**（DSH 里 `run_in_background: false`，`timeoutMs >= 600000`）：增量约 2~3 分钟，首次/改 native 约 11 分钟。
+- 裸 `npm run apk` 在自动化/后台作业里会「卡住」：Gradle daemon 构建完不退出并持有 stdout，父进程等不到结束；本环境后台作业还会在约 10 秒后被强杀（`killed before exit`）。
+- `-StopDaemon` 构建完执行 `gradle --stop`，保证作业能正常收尾；代价是下次构建多几十秒冷启动。
+- 成功判据：日志出现 `BUILD SUCCESSFUL`，仓库根目录出现 `YWZPlayer-<version>-<abi>.apk`。
 
 等价的直接调用：`pwsh -File scripts/build-apk.ps1 -AllAbis`。
 
@@ -52,7 +64,7 @@ YWZPlayer-<version>-universal.apk
 | `-PywzpAbi=arm64-v8a` | 只产出该 ABI 的 split 包，少跑两个变体的 dex/打包（**不要用 `-Pandroid.injected.build.abi`**：AGP 会给这种包注入 `testOnly=true`） |
 | `-x lintVitalRelease` | 跳过 app 的 lintVital 及其串起的全部 library lint analyze（默认跳过） |
 
-`scripts/build-apk-arm64.ps1` 只是 `build-apk.ps1 -Abi arm64-v8a` 的薄包装，方便用 `npm run apk:arm64` 明确表达「只打 arm64」，不改变任何构建参数。
+`scripts/build-apk-arm64.ps1` 只是 `build-apk.ps1 -Abi arm64-v8a` 的薄包装，方便用 `npm run apk:arm64` 明确表达「只打 arm64」，不改变任何构建参数；它不转发 `-StopDaemon`，自动化会话请直接用 `npm run apk:test`。
 
 `android/gradle.properties` 常驻的提速项（不要删）：
 
@@ -123,6 +135,7 @@ Gradle daemon（`org.gradle.daemon` 未显式关闭）会跨次构建保活，�
 | `Could not resolve ...`（无网） | 本地缓存缺依赖 | 临时联网跑一次 `--offline` 去掉，或先把缓存补齐；日常构建不应出现 |
 | configuration cache 报错 | 插件不兼容 | 用 `pwsh -File scripts/build-apk.ps1 -Abi ... --no-configuration-cache`（临时） |
 | 构建进程被杀 | 内存不足 | 调大 `org.gradle.jvmargs`，或 `-Abi` 只编一个 ABI |
+| 打包看起来「卡住」/作业永远不结束 | Gradle daemon 常驻并持有 stdout，后台作业等不到 EOF；或被环境强杀（`killed before exit`） | 用 `npm run apk:test`（`-StopDaemon`）并前台跑，`timeoutMs` ≥ 600000；不要裸跑 `npm run apk` 丢后台 |
 | `Task 'lintVitalRelease' not found` | — | `-x` 对不存在的任务不报错，可忽略 |
 | 小米/HyperOS 手机安装报「安装失败(-15)」 | APK 被写入了 `android:testOnly="true"`：旧脚本用 `-Pandroid.injected.build.abi` 触发，AGP 把这种构建当 IDE 运行包 | 现在脚本改用 `-PywzpAbi=<abi>`，普通 split 构建不会注入 testOnly；装之前自查 `aapt dump badging <apk> \| findstr testOnly`，**有输出即为坏包** |
 

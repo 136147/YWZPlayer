@@ -1,6 +1,6 @@
 {
   "name": "YWZPlayer",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
@@ -12,6 +12,7 @@
     "version:bump": "node scripts/bump-version.mjs",
     "apk": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1",
     "apk:arm64": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk-arm64.ps1",
+    "apk:test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -Abi arm64-v8a -StopDaemon",
     "apk:all": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -AllAbis",
     "apk:debug": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -DebugBuild",
     "build:android": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -AllAbis"
