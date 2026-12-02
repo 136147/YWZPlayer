@@ -10,6 +10,7 @@
 #   npm run apk:debug           # debug 包
 #   npm run apk -- -Abi arm64-v8a,armeabi-v7a   # 自定义 ABI 列表
 #   npm run apk -- -WithLint    # 需要跑 lintVital 时（慢，默认跳过）
+#   npm run apk -- -StopDaemon  # 构建后停掉 Gradle 守护进程（后台作业能正常结束）
 #
 # 也可直接：powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -AllAbis
 [CmdletBinding()]
@@ -25,7 +26,11 @@ param(
     # 不把产物拷贝到仓库根目录
     [switch]$NoCopy,
     # 生成 Gradle 性能报告（android/build/reports/profile）
-    [switch]$Profile
+    [switch]$Profile,
+    # 不自动 bump 版本（release 打包默认在构建前把版本 +1）
+    [switch]$NoBump,
+    # 构建结束后执行 gradle --stop：自动化/后台作业时，常驻守护进程会让外部一直等不到"结束"
+    [switch]$StopDaemon
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,6 +39,12 @@ $root = Split-Path -Parent $PSScriptRoot
 $androidDir = Join-Path $root 'android'
 if (-not (Test-Path (Join-Path $androidDir 'gradlew.bat'))) {
     throw "不是 RN 项目根目录（找不到 android/gradlew.bat）：$androidDir"
+}
+
+# 0) release 包在构建前自动 bump 版本（debug 包不动版本）
+if (-not $DebugBuild -and -not $NoBump) {
+    & node (Join-Path $root 'scripts\bump-version.mjs')
+    if ($LASTEXITCODE -ne 0) { throw '版本号 bump 失败' }
 }
 
 # 1) 定位本地 Gradle：YWZP_GRADLE > GRADLE_USER_HOME 里已解压的 dists > PATH
@@ -96,8 +107,10 @@ $gradleArgs = @(
     "-PreactNativeArchitectures=$abiList"
 )
 if (-not $AllAbis) {
-    # 让 AGP 只产出指定 ABI 的 split 包（少跑两个变体的 dex/打包）
-    $gradleArgs += "-Pandroid.injected.build.abi=$abiList"
+    # 只产出指定 ABI 的 split 包：走 build.gradle 里的 ywzpAbi 属性，
+    # 不用 AGP 的 -Pandroid.injected.* 参数——带 injected 参数的构建会被自动注入
+    # android:testOnly="true"，小米/HyperOS 手机安装报「安装失败(-15)」。
+    $gradleArgs += "-PywzpAbi=$abiList"
 }
 if (-not $WithLint) {
     # app 的 lintVital 会串起所有 library 的 lint analyze，是打包里最冤的耗时
@@ -119,6 +132,11 @@ try {
 } finally {
     $sw.Stop()
     Pop-Location
+    if ($StopDaemon) {
+        # 守护进程不随构建退出，留在进程树里会让外部作业永远等不到结束
+        & $gradle --stop | Out-Null
+        Write-Host '已停止 Gradle 守护进程（-StopDaemon）' -ForegroundColor DarkGray
+    }
 }
 
 if ($exit -ne 0) {
@@ -137,13 +155,13 @@ $variant = if ($DebugBuild) { 'debug' } else { 'release' }
 $outputsDir = Join-Path $androidDir "app\build\outputs\apk\$variant"
 $intermediatesDir = Join-Path $androidDir "app\build\intermediates\apk\$variant"
 
-# 注意：带 -Pandroid.injected.build.abi 的构建（本脚本默认路径）由 AGP 直接写
-# intermediates\apk\<variant>\app-<abi>-<variant>.apk，outputs 目录不会刷新，
-# 里面可能残留上一版本/其它 ABI 的旧包（曾导致拷出去的 2.1.4 实际是 2.1.3）。
-# 因此只取本次请求的 ABI，并优先 intermediates、同名取较新的那个。
+# 注意：带 -Pandroid.injected.build.abi 的旧构建由 AGP 直接写 intermediates\apk\<variant>\；
+# 现在单 ABI 走 -PywzpAbi（普通 split 构建），split 包写在 outputs\apk\<variant>\；
+# 两个目录都可能残留上一版本/其它 ABI 的旧包（曾导致拷出去的 2.1.4 实际是 2.1.3）。
+# 因此只取本次请求的 ABI，两处同名取较新的那个。
 $targetApks = @()
 if ($AllAbis) {
-    # split 包（含 universal）由非 injected 构建写入 outputs
+    # split 包（含 universal）写在 outputs
     $targetApks = @(Get-ChildItem $outputsDir -Filter "app-*-$variant.apk" -ErrorAction SilentlyContinue)
 } else {
     foreach ($abiName in ($Abi -split ',')) {

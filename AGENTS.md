@@ -20,13 +20,15 @@ React Native 0.85.3 + Hermes 的本地音乐播放器（Android，minSdk 24 / ta
    参数固定 `--offline --parallel --build-cache`，默认 `-PreactNativeArchitectures=arm64-v8a`
    并 `-x lintVitalRelease`。
 3. **脚本必须保存为 UTF-8 with BOM**，否则 Windows PowerShell 5.1 按 ANSI 读中文注释会报语法错误。
-4. 打包前先 bump 版本（见下），产物由脚本自动拷到仓库根目录，命名 `YWZPlayer-<version>-<abi>.apk`。
+4. release 打包会自动 bump 版本（见下），产物由脚本自动拷到仓库根目录，命名 `YWZPlayer-<version>-<abi>.apk`。
 5. 不要手动 `npx react-native bundle`；JS bundle 由 Gradle 的 `createBundleReleaseJsAndAssets` 生成。
 6. 新增原生依赖/改 native 代码：慢是正常的（CMake 重编），不要因此改用联网构建或删缓存。
+7. 打手机测试包时**不要带任何 `-Pandroid.injected.*` 参数**：AGP 会把这种构建当 IDE 运行包，给 manifest 注入 `android:testOnly="true"`，小米/HyperOS 安装报「安装失败(-15)」。脚本已改为传 `-PywzpAbi=<abi>`，由 `android/app/build.gradle` 的 `splits` 只产该 ABI 的 split 包。
 
 ## 版本
 
-- 任何功能/修复改动后执行 `npm run version:bump`：末位 +1、到 10 进位，同步 `versionCode` 与 `package.json`。
+- `scripts/build-apk.ps1` 在每次 **release** 打包前自动执行 `version:bump`（末位 +1、到 10 进位，
+  同步 `versionCode` 与 `package.json`），debug 包跳过；想固定版本用 `-NoBump`。手动 `npm run version:bump` 仍可用。
 - 仓库根目录已有的 `YWZPlayer-2.1.3-*.apk` 是历史产物，新包不要复用同版本号。
 
 ## 代码质量（提交前）

@@ -21,8 +21,8 @@ android {
         applicationId "com.ywzplayer"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 44
-        versionName "2.1.6"
+        versionCode 52
+        versionName "2.2.3"
     }
     signingConfigs {
         debug {
@@ -56,12 +56,21 @@ android {
     // 按 ABI 拆分安装包：手机实际只会用到其中一个架构，体积可减少约 55%。
     // x86 已去掉（模拟器/旧平板上才能用到，编译还拖慢打包）；
     // x86_64 保留给模拟器冒烟测试（见 gradle.properties 的 reactNativeArchitectures）。
+    // 打手机测试包时用 -PywzpAbi=arm64-v8a 只产该 ABI 的 split 包（见 scripts/build-apk.ps1）。
+    // 不用 AGP 的 -Pandroid.injected.* 参数：带 injected 参数的构建会被自动注入
+    // android:testOnly="true"，小米/HyperOS 手机安装时直接报「安装失败(-15)」。
+    def singleAbi = project.findProperty('ywzpAbi')
     splits {
         abi {
             enable true
             reset()
-            include "armeabi-v7a", "arm64-v8a", "x86_64"
-            universalApk true
+            if (singleAbi) {
+                include singleAbi
+                universalApk false
+            } else {
+                include "armeabi-v7a", "arm64-v8a", "x86_64"
+                universalApk true
+            }
         }
     }
     defaultConfig {

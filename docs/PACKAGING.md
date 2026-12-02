@@ -49,7 +49,7 @@ YWZPlayer-<version>-universal.apk
 | `--parallel` + `--build-cache` | 多模块并行、task 输出复用（`gradle.properties` 里也开了） |
 | `--console=plain` | 日志适合管道/后台作业 |
 | `-PreactNativeArchitectures=arm64-v8a` | 只编译一个 ABI 的 CMake 原生库（默认）；`-AllAbis` 时是三个 |
-| `-Pandroid.injected.build.abi=arm64-v8a` | 只产出该 ABI 的 split 包，少跑两个变体的 dex/打包 |
+| `-PywzpAbi=arm64-v8a` | 只产出该 ABI 的 split 包，少跑两个变体的 dex/打包（**不要用 `-Pandroid.injected.build.abi`**：AGP 会给这种包注入 `testOnly=true`） |
 | `-x lintVitalRelease` | 跳过 app 的 lintVital 及其串起的全部 library lint analyze（默认跳过） |
 
 `scripts/build-apk-arm64.ps1` 只是 `build-apk.ps1 -Abi arm64-v8a` 的薄包装，方便用 `npm run apk:arm64` 明确表达「只打 arm64」，不改变任何构建参数。
@@ -95,7 +95,8 @@ Gradle daemon（`org.gradle.daemon` 未显式关闭）会跨次构建保活，�
 
 - 版本规则：`npm run version:bump` 把最后一位 +1，进位到 10；同时改
   `android/app/build.gradle` 的 `versionName`/`versionCode` 和 `package.json`。
-  打包前先 bump（仓库里已有 2.1.3 包时不要再用同版本号覆盖）。
+  `scripts/build-apk.ps1` 现在会在**每次 release 打包前自动先 bump**（debug 包跳过；`-NoBump` 可关闭），
+  所以直接 `npm run apk` 就会得到新版本包，不需要手动 bump；产物文件名里的版本号取自 bump 后的值。
 - 签名：未配置 `YWZP_UPLOAD_*` 属性时，release 回退 `android/app/debug.keystore`（内测包，不可上架）。
   正式发布需在 `android/gradle.properties` 配置：
 
@@ -123,8 +124,9 @@ Gradle daemon（`org.gradle.daemon` 未显式关闭）会跨次构建保活，�
 | configuration cache 报错 | 插件不兼容 | 用 `pwsh -File scripts/build-apk.ps1 -Abi ... --no-configuration-cache`（临时） |
 | 构建进程被杀 | 内存不足 | 调大 `org.gradle.jvmargs`，或 `-Abi` 只编一个 ABI |
 | `Task 'lintVitalRelease' not found` | — | `-x` 对不存在的任务不报错，可忽略 |
+| 小米/HyperOS 手机安装报「安装失败(-15)」 | APK 被写入了 `android:testOnly="true"`：旧脚本用 `-Pandroid.injected.build.abi` 触发，AGP 把这种构建当 IDE 运行包 | 现在脚本改用 `-PywzpAbi=<abi>`，普通 split 构建不会注入 testOnly；装之前自查 `aapt dump badging <apk> \| findstr testOnly`，**有输出即为坏包** |
 
 ## 9. 收尾检查
 
 - 脚本结束会打印每个 APK 的名称与大小，并把产物拷到仓库根目录（`-NoCopy` 可关）。
-- 发版前：`npm run version:bump` → `npm run apk:all -WithLint`（发版包建议跑 lint）→ 核对根目录 APK 的版本号。
+- 发版前：`npm run apk:all -WithLint`（发版包建议跑 lint；版本号由脚本自动 +1，`-NoBump` 可跳过）→ 核对根目录 APK 的版本号。
