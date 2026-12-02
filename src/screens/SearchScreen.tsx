@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {StyleSheet, Text, TextInput, View} from 'react-native';
+import {StyleSheet, Text, TextInput, ToastAndroid, View} from 'react-native';
 import type {FlashListRef} from '@shopify/flash-list';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useIsFocused, useNavigation} from '@react-navigation/native';
@@ -15,6 +15,7 @@ import type {Song} from '../types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
+import {useTopAreaHeight} from '../theme/topArea';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EmptyState, Screen} from '../components/Common';
 import searchIcon from '../assets/icons/search.png';
@@ -24,6 +25,8 @@ import {
   useAutoScrollToCurrent,
 } from '../components/useAutoScrollToCurrent';
 import {ActionSheetModal, PlaylistPickerModal} from '../components/Modals';
+import {playlistAddMessage} from '../utils/playlistFeedback';
+import {openPlayer} from '../navigation/openPlayer';
 
 export function SearchScreen() {
   const navigation =
@@ -34,13 +37,15 @@ export function SearchScreen() {
     toggleFavorite,
     playlists,
     addToPlaylist,
-    createPlaylist,
+    createPlaylistWithSongs,
   } = useLibrary();
   const {playQueue, currentSong} = usePlayer();
   // 搜索是 tab：在首页播放时它不可见，定位要等切回搜索页再做
   const isFocused = useIsFocused();
   const {colors, fs, isLandscape} = useTheme();
   const insets = useSafeAreaInsets();
+  // 首页顶部区域实测高度：撑成同样高度后，两页的列表起点对齐
+  const topAreaHeight = useTopAreaHeight();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [query, setQuery] = useState('');
   const [moreSong, setMoreSong] = useState<Song | null>(null);
@@ -91,7 +96,13 @@ export function SearchScreen() {
 
   return (
     <Screen>
-      <View style={[styles.header, isLandscape && styles.headerLandscape]}>
+      <View
+        style={[
+          styles.header,
+          isLandscape && styles.headerLandscape,
+          // 顶部区域高度对齐首页（首页 header 实测值），列表起点就一致
+          topAreaHeight > 0 ? {minHeight: topAreaHeight} : null,
+        ]}>
         {isLandscape ? (
           <View style={styles.landscapeRow}>
             <Text style={{color: colors.text, fontSize: fs(18), fontWeight: '900'}}>
@@ -195,7 +206,7 @@ export function SearchScreen() {
           },
           {
             label: '打开播放页',
-            onPress: () => navigation.navigate('Player'),
+            onPress: () => openPlayer(navigation),
           },
         ]}
         onClose={() => setMoreSong(null)}
@@ -204,16 +215,27 @@ export function SearchScreen() {
         visible={pickerSong != null}
         playlists={playlists}
         songTitle={pickerSong?.title}
+        songId={pickerSong?.id}
         onPick={playlistId => {
-          if (pickerSong) {
-            addToPlaylist(playlistId, [pickerSong.id]);
+          const song = pickerSong;
+          if (song) {
+            const target = playlists.find(item => item.id === playlistId);
+            const result = addToPlaylist(playlistId, [song.id]);
+            ToastAndroid.show(
+              playlistAddMessage(target?.name ?? '歌单', result),
+              ToastAndroid.SHORT,
+            );
           }
           setPickerSong(null);
         }}
         onCreateAndAdd={name => {
-          const created = createPlaylist(name);
-          if (pickerSong) {
-            addToPlaylist(created.id, [pickerSong.id]);
+          const song = pickerSong;
+          if (song) {
+            const {playlist, added} = createPlaylistWithSongs(name, [song.id]);
+            ToastAndroid.show(
+              playlistAddMessage(playlist.name, {added}),
+              ToastAndroid.SHORT,
+            );
           }
           setPickerSong(null);
         }}

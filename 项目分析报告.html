@@ -150,23 +150,24 @@
     <div class="kicker">Project Analysis · re-measured 2026-12-02</div>
     <h1 class="h1">YWZPlayer 本地纯净播放器 · <em>项目分析报告</em></h1>
     <p class="sub">
-      本文档在 <code>v2.1.1</code> 版本的分析基础上，按当前仓库（<code>v2.1.9</code> / 33 次提交）重新取证：
-      代码规模、双端实现、构建链路、测试与覆盖率全部为本机实测，旧文档中已被代码推翻的结论单独列在
-      <a href="#s6-4">6.4 修正项</a>。
+      本文档在 <code>v2.1.1</code> 版本的分析基础上，按当前工作区（<code>v2.2.5</code> / 38 次提交）重新取证：
+      代码规模、双端实现、构建链路、测试与覆盖率全部为本机实测，并按现行代码逐条复核了
+      <a href="#s5">05 问题清单</a>（Q1–Q14 仍全部未关闭）与 <a href="#s6-3">6.3 第三轮建议</a>；
+      旧文档中已被代码推翻的结论单独列在 <a href="#s6-4">6.4 修正项</a>。
     </p>
     <div class="meta-row">
-      <span class="chip">版本 <b>2.1.9</b> · versionCode <b>47</b></span>
+      <span class="chip">版本 <b>2.2.5</b> · versionCode <b>54</b></span>
       <span class="chip">React Native <b>0.85.3</b> · React <b>19.2.3</b></span>
       <span class="chip">TypeScript <b>strict</b> · ESLint <b>0 / 0</b></span>
       <span class="chip">Jest <b>7 套件 / 77 用例</b></span>
-      <span class="chip">提交 <b>33</b> · 追踪文件 <b>163</b></span>
-      <span class="chip">单 ABI release 包 <b>21.5 MB</b></span>
+      <span class="chip">提交 <b>38</b> · 追踪文件 <b>164</b></span>
+      <span class="chip">单 ABI release 包 <b>21.5 MB</b>（debug 签名，见 Q3）</span>
     </div>
   </header>
 
   <section class="metrics" aria-label="关键指标">
-    <div class="metric"><div class="n">45</div><div class="t">TS/TSX 文件 · <b>9,372</b> 行</div></div>
-    <div class="metric"><div class="n">9</div><div class="t">Java 文件 · <b>1,744</b> 行</div></div>
+    <div class="metric"><div class="n">46</div><div class="t">TS/TSX 文件 · <b>9,594</b> 行</div></div>
+    <div class="metric"><div class="n">9</div><div class="t">Java 文件 · <b>1,753</b> 行</div></div>
     <div class="metric"><div class="n">77.11<small>%</small></div><div class="t">语句覆盖率 · 分支 61.30%</div></div>
     <div class="metric"><div class="n">0</div><div class="t">tsc 错误 · ESLint 警告</div></div>
   </section>
@@ -176,8 +177,8 @@
     <a href="#s2"><span>02</span><b>项目结构与分层</b><span class="d">目录树、分层职责、三条主数据流</span></a>
     <a href="#s3"><span>03</span><b>关键实现机制</b><span class="d">启动闸门 / 双 Context / 返回键 / 睡眠定时 / 列表定位</span></a>
     <a href="#s4"><span>04</span><b>做得好的地方</b><span class="d">值得保留的设计决策</span></a>
-    <a href="#s5"><span>05</span><b>主要问题与风险</b><span class="d">P0 0 条 · P1 6 条 · P2 8 条（均带行号证据）</span></a>
-    <a href="#s6"><span>06</span><b>优化路线</b><span class="d">评分、已交付两轮、第三轮建议</span></a>
+    <a href="#s5"><span>05</span><b>主要问题与风险</b><span class="d">P0 0 条 · P1 6 条 · P2 8 条（均带行号证据；2026-12-02 复核：0 条关闭）</span></a>
+    <a href="#s6"><span>06</span><b>优化路线</b><span class="d">评分、已交付三轮、第三轮建议与状态</span></a>
     <a href="#s7"><span>07</span><b>附录</b><span class="d">实测数据、取证命令、口径说明</span></a>
   </nav>
 
@@ -240,69 +241,70 @@
   <section class="section" id="s2">
     <h2 class="h2"><span class="no">02</span>项目结构与分层</h2>
     <p class="lead">
-      行数为本轮逐文件实测（按换行符计数，含空行）。<code>src/</code> 43 个 TS/TSX 共 9,351 行，
-      加上根入口 2 个文件 21 行，合计 45 文件 9,372 行；Java 9 文件 1,744 行。
+      行数为本轮逐文件实测（按换行符计数，含空行）。<code>src/</code> 44 个 TS/TSX 共 9,571 行，
+      加上根入口 2 个文件 23 行，合计 46 文件 9,594 行；Java 9 文件 1,753 行。
     </p>
 
     <h3 class="h3">2.1 目录树</h3>
 <pre class="tree">YWZPlayer/
-├─ index.ts + App.tsx                    21 行   入口注册（组件名 YWZPlayer → src/App）
+├─ index.ts + App.tsx                    23 行   入口注册（组件名 YWZPlayer → src/App）
 ├─ src/
-│  ├─ App.tsx                           270 行   装配层：Provider → 启动闸门 → 根导航 → 底部 Tab
-│  ├─ components/                       13 文件 · 2,640 行
-│  │  ├─ Common.tsx                      580      IconImage / PrimaryButton / 列表通用件
-│  │  ├─ Modals.tsx                      392      确认弹窗 / 歌单选择 / 文本输入
-│  │  ├─ SleepTimerModal.tsx             370      睡眠定时面板（9 档快捷 + 时/分步进 + 播完关闭开关）
-│  │  ├─ SongSectionList.tsx             199      分组列表 + 定位（首帧 opacity 隐藏 + 重试）
-│  │  ├─ SongRow.tsx                     198      单行组件，上报道实测行高
-│  │  ├─ SeekBar.tsx                     163
-│  │  ├─ LyricsView.tsx                  161
-│  │  ├─ MiniPlayer.tsx                  157      常驻迷你播放器（订阅进度通道）
-│  │  ├─ useAutoScrollToCurrent.ts       156      定位重试 hook
-│  │  ├─ BootSplash.tsx                   74      与原生启动窗口同色的加载页
-│  │  ├─ ScrollIndicator.tsx              67
-│  │  ├─ AppBehaviors.tsx                 62      BackExitGuard / LaunchJump
-│  │  └─ rowMetrics.ts                    61      实测行高 → FlatList getItemLayout
-│  ├─ screens/                          10 文件 · 3,008 行
-│  │  ├─ SettingsScreen.tsx              542      设置（主题/排序/开关/权限/文件夹入口）
-│  │  ├─ PlayerScreen.tsx                526      播放页（封面、走马灯标题、控制、睡眠定时）
-│  │  ├─ HomeScreen.tsx                  453      全部歌曲（分组、搜索入口、重新扫描）
-│  │  ├─ LyricsScreen.tsx                284
-│  │  ├─ SearchScreen.tsx                255      本地搜索列表
-│  │  ├─ QueueScreen.tsx                 249      队列 + 内部搜索 + 清空确认
-│  │  ├─ FoldersScreen.tsx               235      文件夹管理（根栈二级页，非 Tab）
-│  │  ├─ PlaylistsScreen.tsx             184
-│  │  ├─ PlaylistDetailScreen.tsx        160
-│  │  └─ FavoritesScreen.tsx             120
-│  ├─ state/                             2 文件 · 1,227 行
-│  │  ├─ PlayerContext.tsx               717      播放内核 + 进度 Context + 持久化 + 通知栏动作
-│  │  └─ LibraryContext.tsx              510      曲库/设置/歌单/收藏 + 扫描编排 + 权限
-│  ├─ services/                          4 文件 · 1,050 行
-│  │  ├─ storage.ts                      606      分片 AsyncStorage + SQLite + 清洗/迁移
-│  │  ├─ scanner.ts                      178      原生扫描桥封装
-│  │  ├─ songDb.ts                       169      op-sqlite 单表 songs
-│  │  └─ mediaNotification.ts             97      通知栏/媒体控制封装
-│  ├─ utils/                             8 文件 · 782 行
-│  │  └─ backDecision 67 · backHandling 127 · format 164 · libraryFilter 125
-│  │     queue 135 · lrc 89 · locate 54 · globalErrorHandler 21
-│  ├─ theme/theme.tsx                    211      4 套调色板 + computeScale + useTheme
-│  ├─ navigation/                         2 文件 · 28 行     navigationRef.ts 11 · types.ts 17
-│  └─ types/                              2 文件 · 135 行    index.ts 123 · assets.d.ts 12
-├─ android/app/src/main/java/com/ywzplayer/   9 文件 · 1,744 行
-│  ├─ MusicScannerModule.java            638      扫描主流程 / 歌词侧车 / 权限 / 方向 / 返回态
-│  ├─ TagReader.java                     408      手写 ID3v1、ID3v2.2–2.4、FLAC Vorbis Comment
-│  ├─ MediaNotificationService.java      308      MediaSessionCompat + MediaStyle 前台服务
-│  ├─ MediaNotificationModule.java       126
-│  ├─ MediaNotificationReceiver.java      60
-│  ├─ MainActivity.java                   82      沉浸式 + 根级双击退出
-│  ├─ MainApplication.java                71
-│  ├─ MusicScannerPackage.java            29
-│  └─ MediaNotificationPackage.java       22
-├─ __tests__/                             7 文件 · 753 行 · 77 用例
-├─ scripts/          build-apk.ps1(200) · bump-version.mjs(55) · build-apk-arm64.ps1 · gen-icons.mjs · gen-app-icon.mjs
+│  ├─ App.tsx                           271 行   装配层：Provider → 启动闸门 → 根导航 → 底部 Tab
+│  ├─ components/                       14 文件 · 2,774 行
+│  │  ├─ Common.tsx                      581      IconImage / PrimaryButton / 列表通用件
+│  │  ├─ Modals.tsx                      393      确认弹窗 / 歌单选择 / 文本输入
+│  │  ├─ SleepTimerModal.tsx             372      睡眠定时面板（9 档快捷 + 时/分步进 + 到点播完再停开关）
+│  │  ├─ SongList.tsx                     80      歌曲列表封装（切 Tab 时整表不再重渲染）
+│  │  ├─ SongSectionList.tsx             225      分组列表 + 定位（首帧 opacity 隐藏 + 重试）
+│  │  ├─ SongRow.tsx                     199      单行组件，上报道实测行高
+│  │  ├─ SeekBar.tsx                     164
+│  │  ├─ LyricsView.tsx                  162
+│  │  ├─ MiniPlayer.tsx                  158      常驻迷你播放器（订阅进度通道）
+│  │  ├─ useAutoScrollToCurrent.ts       172      定位重试 hook
+│  │  ├─ BootSplash.tsx                   75      与原生启动窗口同色的加载页
+│  │  ├─ ScrollIndicator.tsx              68
+│  │  ├─ AppBehaviors.tsx                 63      BackExitGuard / LaunchJump
+│  │  └─ rowMetrics.ts                    62      实测行高 → FlatList getItemLayout
+│  ├─ screens/                          10 文件 · 3,027 行
+│  │  ├─ SettingsScreen.tsx              543      设置（主题/排序/开关/权限/文件夹入口）
+│  │  ├─ PlayerScreen.tsx                525      播放页（封面、走马灯标题、控制、睡眠定时）
+│  │  ├─ HomeScreen.tsx                  464      全部歌曲（分组、搜索入口、重新扫描）
+│  │  ├─ LyricsScreen.tsx                285
+│  │  ├─ SearchScreen.tsx                257      本地搜索列表
+│  │  ├─ QueueScreen.tsx                 250      队列 + 内部搜索 + 清空确认
+│  │  ├─ FoldersScreen.tsx               236      文件夹管理（根栈二级页，非 Tab）
+│  │  ├─ PlaylistsScreen.tsx             185
+│  │  ├─ PlaylistDetailScreen.tsx        161
+│  │  └─ FavoritesScreen.tsx             121
+│  ├─ state/                             2 文件 · 1,275 行
+│  │  ├─ PlayerContext.tsx               764      播放内核 + 进度 Context + 持久化 + 通知栏动作
+│  │  └─ LibraryContext.tsx              511      曲库/设置/歌单/收藏 + 扫描编排 + 权限
+│  ├─ services/                          4 文件 · 1,054 行
+│  │  ├─ storage.ts                      607      分片 AsyncStorage + SQLite + 清洗/迁移
+│  │  ├─ scanner.ts                      179      原生扫描桥封装
+│  │  ├─ songDb.ts                       170      op-sqlite 单表 songs
+│  │  └─ mediaNotification.ts             98      通知栏/媒体控制封装
+│  ├─ utils/                             8 文件 · 790 行
+│  │  └─ backDecision 68 · backHandling 128 · format 165 · libraryFilter 126
+│  │     queue 136 · lrc 90 · locate 55 · globalErrorHandler 22
+│  ├─ theme/theme.tsx                    212      4 套调色板 + computeScale + useTheme
+│  ├─ navigation/                         2 文件 · 30 行     navigationRef.ts 12 · types.ts 18
+│  └─ types/                              2 文件 · 138 行    index.ts 125 · assets.d.ts 13
+├─ android/app/src/main/java/com/ywzplayer/   9 文件 · 1,753 行
+│  ├─ MusicScannerModule.java            639      扫描主流程 / 歌词侧车 / 权限 / 方向 / 返回态
+│  ├─ TagReader.java                     409      手写 ID3v1、ID3v2.2–2.4、FLAC Vorbis Comment
+│  ├─ MediaNotificationService.java      309      MediaSessionCompat + MediaStyle 前台服务
+│  ├─ MediaNotificationModule.java       127
+│  ├─ MediaNotificationReceiver.java      61
+│  ├─ MainActivity.java                   83      沉浸式 + 根级双击退出
+│  ├─ MainApplication.java                72
+│  ├─ MusicScannerPackage.java            30
+│  └─ MediaNotificationPackage.java       23
+├─ __tests__/                             7 文件 · 760 行 · 77 用例
+├─ scripts/          build-apk.ps1(203) · bump-version.mjs(52) · build-apk-arm64.ps1 · gen-icons.mjs · gen-app-icon.mjs
 ├─ docs/             PACKAGING.md(132) · screenshots/{home,player,queue,settings}.png
 ├─ .github/workflows/ci.yml   .maestro/smoke.yaml   AGENTS.md
-└─ README.md · LICENSE · 交互.txt（用户反馈流水，12 KB） · 项目分析报告.html（76 KB）</pre>
+└─ README.md · LICENSE · 交互.txt（用户反馈流水，12 KB） · 项目分析报告.html（64 KB）</pre>
 
     <h3 class="h3">2.2 分层职责</h3>
     <div class="table-wrap">
@@ -398,8 +400,10 @@
       <b>硬规则（来自 <code>AGENTS.md</code> 与 <code>docs/PACKAGING.md</code>）：</b>禁止直接执行
       <code>android\gradlew.bat</code>。wrapper 会按 <code>distributionUrl</code> 重新下载
       <code>gradle-8.14.1-all.zip</code>，本机 Java 侧 TLS 校验失败（<code>PKIX path building failed</code>），
-      每个新环境必现。单 ABI 包必须带 <code>-Pandroid.injected.testOnly=false</code>，否则 AGP 注入
-      <code>testOnly=true</code>，小米手机报「安装失败(-15)」。
+      每个新环境必现。单 ABI 包改由脚本传 <code>-PywzpAbi=&lt;abi&gt;</code>（<code>95d3f00</code>），
+      <code>android/app/build.gradle</code> 的 <code>splits</code> 只产该 ABI 的 split 包；
+      <b>不要</b>再传任何 <code>-Pandroid.injected.*</code> 参数——AGP 会把这种构建当 IDE 运行包并注入
+      <code>android:testOnly="true"</code>，小米/HyperOS 报「安装失败(-15)」。
     </div>
   </section>
 
@@ -424,9 +428,9 @@
     <p style="color:#cfd6e3">
       播放上下文被拆成两个：
       <code>PlayerContext</code>（<code>src/state/PlayerContext.tsx:82</code>）承载队列、模式、定时器等低频状态；
-      <code>PlayerProgressContext</code>（同文件 <code>:92-97</code>）只承载 <code>positionMs / durationMs</code>。
-      两个 Provider 叠在同一个组件里（<code>:663-666</code>），订阅入口分别是
-      <code>usePlayer()</code>（<code>:702</code>）与 <code>usePlayerProgress()</code>（<code>:711</code>）。
+      <code>PlayerProgressContext</code>（同文件 <code>:97</code>）只承载 <code>positionMs / durationMs</code>。
+      两个 Provider 叠在同一个组件里（<code>:709-712</code>），订阅入口分别是
+      <code>usePlayer()</code>（<code>:748</code>）与 <code>usePlayerProgress()</code>（<code>:757</code>）。
     </p>
     <ul class="tight">
       <li>进度订阅者只有 3 处：<code>MiniPlayer.tsx:26</code>、<code>PlayerScreen.tsx:65</code>、<code>LyricsScreen.tsx:39</code>。</li>
@@ -435,8 +439,8 @@
         会让所有消费者每 500ms 重渲染一次。</li>
     </ul>
     <div class="note">
-      <b>现状与局限：</b>拆分只解决了「进度」这一类高频字段。<code>usePlayer</code> 的 value 仍是一个 30+ 字段的巨型对象
-      （<code>src/state/PlayerContext.tsx:598-655</code>），任何一次 <code>isPlaying</code>、<code>queue</code>、
+      <b>现状与局限：</b>拆分只解决了「进度」这一类高频字段。<code>usePlayer</code> 的 value 仍是 26 字段的巨型对象
+      （<code>src/state/PlayerContext.tsx:644-697</code>，10 状态 + 16 回调），任何一次 <code>isPlaying</code>、<code>queue</code>、
       <code>sleepTimer</code> 变化都会让 10 个消费者整体重算。这是 P1-1 的证据来源。
     </div>
 
@@ -452,31 +456,34 @@
       <table>
         <thead><tr><th>事件</th><th>处理</th><th>位置</th></tr></thead>
         <tbody>
-          <tr><td>onLoad</td><td>取总时长；若有 <code>pendingSeekRef</code>（续播回溯）在此执行 seek</td><td><code>PlayerContext.tsx:486-496</code></td></tr>
-          <tr><td>onProgress</td><td>写 <code>positionMs</code>（仅进进度 Context）；<code>playableDuration</code> 兜底总时长</td><td><code>:498-503</code></td></tr>
-          <tr><td>onEnd</td><td>先判「睡眠定时已到点」，再判「播完关闭」，否则 <code>next(true)</code></td><td><code>:505-525</code></td></tr>
-          <tr><td>onError</td><td>写入 <code>errorMessage</code> 并暂停</td><td><code>:531-534</code></td></tr>
+          <tr><td>onLoad</td><td>取总时长；若有 <code>pendingSeekRef</code>（续播回溯）在此执行 seek</td><td><code>PlayerContext.tsx:536-547</code></td></tr>
+          <tr><td>onProgress</td><td>写 <code>positionMs</code>（仅进进度 Context）；<code>playableDuration</code> 兜底总时长</td><td><code>:548-553</code></td></tr>
+          <tr><td>onEnd</td><td>先判睡眠定时待停（<code>sleepStopPending</code>）收尾，否则 <code>next(true)</code>；不再有「单曲播完就暂停」分支</td><td><code>:555-571</code></td></tr>
+          <tr><td>onError</td><td>写入 <code>errorMessage</code> 并暂停</td><td><code>:577-579</code></td></tr>
         </tbody>
       </table>
     </div>
 
-    <h3 class="h3">3.4 睡眠定时：两级语义 + 单一收尾点</h3>
+    <h3 class="h3">3.4 睡眠定时：一个「到点后播完本曲再停」开关</h3>
     <p style="color:#cfd6e3">
-      时间轴很简单：<code>睡眠定时</code>（倒计时到点）与「播完当前歌曲后关闭」（<code>stopAfterTrack</code>）是两件事，
-      但用户要的结果一致——<b>不要打断正在播的这首</b>。实现方式是引入
-      <code>sleepStopPending</code> 中间态（<code>src/state/PlayerContext.tsx:117</code>）：
+      主事件是<b>倒计时到点</b>；开关 <code>stopAfterTrack</code> 只回答一个问题——
+      「到点时本曲还没播完，要不要等它播完再停」。它<b>不是</b>「单曲播完就暂停」开关：
+      单独打开它、不设定时，播完一首仍会正常切下一首（用户澄清后已修，见 5.3）。
     </p>
     <ul class="tight">
-      <li>倒计时每秒 tick（<code>:343-368</code>），到点后不清空播放器，而是：
+      <li>倒计时每秒 tick（<code>src/state/PlayerContext.tsx:383-409</code>，tick 函数 <code>:388</code>），到点后不清空播放器，而是：
         <ul class="tight">
-          <li>若仍在播且当前有歌 → <code>setSleepStopPending(true)</code>（<code>:356-358</code>），等本曲自然结束；</li>
-          <li>否则（已暂停 / 无歌）→ 直接 <code>setIsPlaying(false)</code>（<code>:359-363</code>）。</li>
+          <li>开关开启、仍在播且当前有歌 → <code>setSleepStopPending(true)</code>（<code>:398</code>），等本曲自然结束；</li>
+          <li>开关关闭 / 已暂停 / 无歌 → 直接 <code>setIsPlaying(false)</code>（<code>:402-405</code>）。</li>
         </ul>
       </li>
-      <li><code>onEnd</code> 是唯一收尾点（<code>:505-516</code>）：先清 pending → 暂停 → 复位定时器，
-        同时把 <code>stopAfterTrack</code> 一并复位（两种停止条件同时满足时不残留状态）。</li>
+      <li><code>onEnd</code> 是唯一收尾点（<code>:555-571</code>）：先清 pending → 暂停 → 位置定格在曲尾 → 复位
+        <code>sleepTimer</code> 与 <code>stopAfterTrack</code>。之后用户再按播放：<code>endedRef</code> +
+        <code>playFromEnd</code>（<code>:342-352</code>，<code>play()</code> 于 <code>:255</code>、<code>togglePlay()</code> 于 <code>:273</code>）
+        把停在 ENDED 的播放器救回来，末尾时绕回开头（m00243 修复）。</li>
       <li>面板侧 <code>SleepTimerModal.tsx</code>：9 档快捷（<code>:17</code>，<code>15/30/45/60/90/120/180/240/360</code>）、
-        自定义上限 <code>MAX_HOURS=6</code>（<code>:18</code>）、状态卡在定时 / 播完关闭 / 已到点三种情况下切换文案（<code>:146-182</code>）。</li>
+        自定义上限 <code>MAX_HOURS=6</code>（<code>:18</code>）、状态卡在定时 / 到点待停 / 已到点三种情况下切换文案（<code>:146-182</code>），
+        开关文案为「到点后播完本曲再停」（<code>:257-265</code>）。</li>
     </ul>
     <div class="note">
       <b>为什么值得写进报告：</b>这是本项目里状态机最容易写错的地方——「到点即暂停」会让用户正在听的歌被掐断，
@@ -596,15 +603,17 @@
       这些注释是后续会话不回退的关键。</span></div>
 
     <div class="merit"><b>5. 睡眠定时语义完整</b>
-      <span class="why">「到点等本曲播完」用 <code>sleepStopPending</code> 中间态 + 单一 <code>onEnd</code> 收尾，
-      和「播完关闭」互不打架；暂停/无歌时直接停，不会永远挂着 pending。</span></div>
+      <span class="why">「到点等本曲播完」由面板开关统一控制（只对定时到点生效，不是单曲暂停开关），
+      用 <code>sleepStopPending</code> 中间态 + 单一 <code>onEnd</code> 收尾；暂停/无歌时直接停，不会永远挂着 pending。
+      播完暂停后按播放会从曲尾恢复，末尾绕回开头。</span></div>
 
     <div class="merit"><b>6. 冷启动不闪、不白屏</b>
       <span class="why">同色加载页 + 最短 380ms + 240ms 淡出，用户视觉上从系统启动窗口平滑过渡到正确主题的主页。</span></div>
 
     <div class="merit"><b>7. 构建可复现、离线友好</b>
       <span class="why">绕过 wrapper 直连本地 Gradle、固定 <code>--offline --parallel --build-cache</code> 参数、
-      自动 bump 版本、产物改名并在根目录留档；单 ABI 打包避免 AGP 注入 <code>testOnly</code> 的坑。</span></div>
+      自动 bump 版本、产物改名并在根目录留档；单 ABI 打包通过 <code>-PywzpAbi=&lt;abi&gt;</code> 指定 ABI（<code>95d3f00</code>），
+      彻底避开 AGP 对 <code>android.injected.*</code> 注入 <code>testOnly</code> 的坑。</span></div>
 
     <div class="merit"><b>8. 文档是三份互补的「防错清单」</b>
       <span class="why"><code>AGENTS.md</code>（给 AI 会话的硬规则）、<code>docs/PACKAGING.md</code>（打包全流程与故障表）、
@@ -621,22 +630,22 @@
 
     <div class="table-wrap">
       <table>
-        <thead><tr><th>ID</th><th>级别</th><th>问题</th><th>证据</th></tr></thead>
+        <thead><tr><th>ID</th><th>级别</th><th>状态</th><th>问题</th><th>证据</th></tr></thead>
         <tbody>
-          <tr><td>Q1</td><td><span class="sev p1">P1</span></td><td>usePlayer 巨型 Context，任一状态变化全树重算</td><td><code>state/PlayerContext.tsx:598-655</code></td></tr>
-          <tr><td>Q2</td><td><span class="sev p1">P1</span></td><td>扫描增量落盘按「全量重写」执行，大曲库写入放大</td><td><code>state/LibraryContext.tsx:227-235</code></td></tr>
-          <tr><td>Q3</td><td><span class="sev p1">P1</span></td><td>release 默认回落到 debug 签名，CI 只编 debug</td><td><code>android/app/build.gradle:45-50</code>、<code>.github/workflows/ci.yml</code></td></tr>
-          <tr><td>Q4</td><td><span class="sev p1">P1</span></td><td>原始扫描结果走 AsyncStorage 分片，接近单键容量上限</td><td><code>services/storage.ts:28,546,565</code></td></tr>
-          <tr><td>Q5</td><td><span class="sev p1">P1</span></td><td>三套列表实现并存，定位/测量行为不统一</td><td><code>components/SongSectionList.tsx:145</code> 等 8 处</td></tr>
-          <tr><td>Q6</td><td><span class="sev p1">P1</span></td><td>返回键 2 秒窗口与文案在双端各写一份</td><td><code>utils/backDecision.ts:9</code> / <code>MainActivity.java:19</code></td></tr>
-          <tr><td>Q7</td><td><span class="sev p2">P2</span></td><td><code>MANAGE_EXTERNAL_STORAGE</code> 全盘权限</td><td><code>AndroidManifest.xml</code></td></tr>
-          <tr><td>Q8</td><td><span class="sev p2">P2</span></td><td>媒体会话仍是 MediaSessionCompat（未迁 Media3）</td><td><code>MediaNotificationService.java:83</code></td></tr>
-          <tr><td>Q9</td><td><span class="sev p2">P2</span></td><td>测试只覆盖纯函数层，Context/原生桥无常驻测试</td><td><code>__tests__/</code> 7 文件</td></tr>
-          <tr><td>Q10</td><td><span class="sev p2">P2</span></td><td>jest 覆盖率阈值注释停留在旧数值</td><td><code>jest.config.js:14</code></td></tr>
-          <tr><td>Q11</td><td><span class="sev p2">P2</span></td><td>BootSplash 仍 5 处硬编码色，未跟随主题</td><td><code>components/BootSplash.tsx</code></td></tr>
-          <tr><td>Q12</td><td><span class="sev p2">P2</span></td><td>无障碍标签覆盖不均（26 处，列表行未全覆盖）</td><td>全仓统计</td></tr>
-          <tr><td>Q13</td><td><span class="sev p2">P2</span></td><td>无 release 产物的自动化校验（版本/ABI/签名）</td><td><code>.github/workflows/ci.yml</code></td></tr>
-          <tr><td>Q14</td><td><span class="sev p2">P2</span></td><td>根目录留存 3 个历史 APK 与 43 KB 构建日志</td><td>仓库根（已 <code>.gitignore</code>，不污染 git）</td></tr>
+          <tr><td>Q1</td><td><span class="sev p1">P1</span></td><td>未开始</td><td>usePlayer 巨型 Context，任一状态变化全树重算</td><td><code>state/PlayerContext.tsx:644-697</code></td></tr>
+          <tr><td>Q2</td><td><span class="sev p1">P1</span></td><td>未开始</td><td>扫描增量落盘按「全量重写」执行，大曲库写入放大</td><td><code>state/LibraryContext.tsx:230-231</code></td></tr>
+          <tr><td>Q3</td><td><span class="sev p1">P1</span></td><td>未开始</td><td>release 默认回落到 debug 签名，CI 只编 debug</td><td><code>android/app/build.gradle:35-50</code>、<code>.github/workflows/ci.yml:75</code></td></tr>
+          <tr><td>Q4</td><td><span class="sev p1">P1</span></td><td>未开始</td><td>原始扫描结果走 AsyncStorage 分片，接近单键容量上限</td><td><code>services/storage.ts:28,546,565</code></td></tr>
+          <tr><td>Q5</td><td><span class="sev p1">P1</span></td><td>未开始</td><td>三套列表实现并存，定位/测量行为不统一</td><td><code>components/SongSectionList.tsx:39,183</code> 等 8 处</td></tr>
+          <tr><td>Q6</td><td><span class="sev p1">P1</span></td><td>未开始</td><td>返回键 2 秒窗口与文案在双端各写一份</td><td><code>utils/backDecision.ts:9</code> / <code>MainActivity.java:19</code></td></tr>
+          <tr><td>Q7</td><td><span class="sev p2">P2</span></td><td>未开始</td><td><code>MANAGE_EXTERNAL_STORAGE</code> 全盘权限</td><td><code>AndroidManifest.xml:11</code></td></tr>
+          <tr><td>Q8</td><td><span class="sev p2">P2</span></td><td>未开始</td><td>媒体会话仍是 MediaSessionCompat（未迁 Media3）</td><td><code>MediaNotificationService.java:26,141</code></td></tr>
+          <tr><td>Q9</td><td><span class="sev p2">P2</span></td><td>未开始</td><td>测试只覆盖纯函数层，Context/原生桥无常驻测试</td><td><code>__tests__/</code> 7 文件</td></tr>
+          <tr><td>Q10</td><td><span class="sev p2">P2</span></td><td>未开始</td><td>jest 覆盖率阈值注释停留在旧数值</td><td><code>jest.config.js:9</code></td></tr>
+          <tr><td>Q11</td><td><span class="sev p2">P2</span></td><td>未开始</td><td>BootSplash 仍 5 处硬编码色（4 hex + 2 rgba 中的 hex 常量），未跟随主题</td><td><code>components/BootSplash.tsx:15-18</code></td></tr>
+          <tr><td>Q12</td><td><span class="sev p2">P2</span></td><td>未开始</td><td>无障碍标签覆盖不均（26 处，列表行未全覆盖）</td><td>全仓统计</td></tr>
+          <tr><td>Q13</td><td><span class="sev p2">P2</span></td><td>未开始</td><td>无 release 产物的自动化校验（版本/ABI/签名）</td><td><code>.github/workflows/ci.yml:75</code></td></tr>
+          <tr><td>Q14</td><td><span class="sev p2">P2</span></td><td>未开始</td><td>根目录留存 3 个历史 APK 与 2 个构建日志</td><td>仓库根（已 <code>.gitignore</code>，不污染 git）</td></tr>
         </tbody>
       </table>
     </div>
@@ -645,9 +654,9 @@
 
     <div class="issue hi">
       <div class="issue-head"><span class="sev p1">P1</span><span class="ttl">Q1 · usePlayer 仍是巨型 Context</span><span class="tag">性能 / 可维护性</span></div>
-      <div class="row"><span class="k">证据</span><span class="v"><code>src/state/PlayerContext.tsx:598-655</code> 一次性暴露
+      <div class="row"><span class="k">证据</span><span class="v"><code>src/state/PlayerContext.tsx:644-697</code> 一次性暴露
         <code>queue/order/orderPos/isPlaying/positionMs/durationMs/shuffle/repeat/sleepTimer/sleepStopPending/...</code>
-        以及 20+ 个回调；value 用 <code>useMemo</code> 包裹但依赖几乎覆盖全部状态。消费者 10 处（含首页、设置页）。</span></div>
+        以及 16 个回调；value 用 <code>useMemo</code> 包裹但依赖几乎覆盖全部状态。消费者 10 处（含首页、设置页）。</span></div>
       <div class="row"><span class="k">影响</span><span class="v">切歌、暂停、改睡眠定时都会让首页/搜索/歌单等不相关页面重渲染；
         在低端机上表现为列表滚动时偶发掉帧。</span></div>
       <div class="fix">建议：按 slice 拆成 3 个 Context（播放控制 / 队列 / 定时器与 UI 状态），或引入 <code>useSyncExternalStore</code>
@@ -656,7 +665,7 @@
 
     <div class="issue hi">
       <div class="issue-head"><span class="sev p1">P1</span><span class="ttl">Q2 · 扫描增量落盘是「全量重写」</span><span class="tag">性能</span></div>
-      <div class="row"><span class="k">证据</span><span class="v"><code>src/state/LibraryContext.tsx:227-235</code>：
+      <div class="row"><span class="k">证据</span><span class="v"><code>src/state/LibraryContext.tsx:230-231</code>：
         每 10 批执行 <code>saveSongs(filterScannedSongs(partial, settings))</code>，而 <code>saveSongs</code>
         （<code>storage.ts:517</code>）→ <code>songDb.saveSongsToDb</code>（<code>songDb.ts:132</code>）会先
         <code>DELETE FROM songs</code> 再整表插入。</span></div>
@@ -667,11 +676,11 @@
 
     <div class="issue hi">
       <div class="issue-head"><span class="sev p1">P1</span><span class="ttl">Q3 · release 包默认 debug 签名</span><span class="tag">发布安全</span></div>
-      <div class="row"><span class="k">证据</span><span class="v"><code>android/app/build.gradle:45-50</code>：未提供
+      <div class="row"><span class="k">证据</span><span class="v"><code>android/app/build.gradle:35-50</code>：未提供
         <code>YWZP_UPLOAD_STORE_FILE</code> 等属性时 <code>signingConfig signingConfigs.debug</code>；
-        CI 只跑 <code>assembleDebug</code>（<code>.github/workflows/ci.yml</code>）。</span></div>
-      <div class="row"><span class="k">影响</span><span class="v">当前分发的 2.1.9 包是 debug 证书签名：换机安装需卸载旧包、
-        无法覆盖升级、分发平台会判定为调试包。</span></div>
+        CI 只跑 <code>assembleDebug</code>（<code>.github/workflows/ci.yml:75</code>）。</span></div>
+      <div class="row"><span class="k">影响</span><span class="v">当前分发的 2.2.5 包仍是 debug 证书签名（<code>apksigner verify --print-certs</code>
+        输出 <code>CN=Android Debug</code>）：换机安装需卸载旧包、无法覆盖升级、分发平台会判定为调试包。</span></div>
       <div class="fix">建议：本机建一次 release keystore 并写入 <code>~/.gradle/gradle.properties</code>；
         CI 增加一个「release 可编译 + 产物 ABI/签名」的 smoke job（不必上传）。</div>
     </div>
@@ -689,8 +698,9 @@
     <div class="issue hi">
       <div class="issue-head"><span class="sev p1">P1</span><span class="ttl">Q5 · 三套列表实现并存</span><span class="tag">一致性 / 可维护性</span></div>
       <div class="row"><span class="k">证据</span><span class="v">FlashList：<code>HomeScreen / SearchScreen / FavoritesScreen /
-        PlaylistDetailScreen / QueueScreen</code>；FlatList：<code>FoldersScreen / PlaylistsScreen</code>；
-        SectionList：<code>components/SongSectionList.tsx:39,145</code>。行高测量（<code>rowMetrics.ts</code>）只服务 FlatList。</span></div>
+        PlaylistDetailScreen / QueueScreen</code>（后三者已复用新抽出的 <code>components/SongList.tsx</code>）；
+        FlatList：<code>FoldersScreen:171 / PlaylistsScreen:69</code>；
+        SectionList：<code>components/SongSectionList.tsx:39,183</code>。行高测量（<code>rowMetrics.ts</code>）只服务 FlatList。</span></div>
       <div class="row"><span class="k">影响</span><span class="v">「定位当前歌曲」在不同页面行为不同（有的 <code>scrollToIndex</code>、
         有的 <code>scrollToLocation</code>）；新增页面时要先判断用哪套，容易再踩一次定位闪烁。</span></div>
       <div class="fix">建议：统一到 FlashList（v2 自带测量），分组用 <code>sections</code> 或前缀 header；Folders/Playlists 是短列表可保持 FlatList 但明确注释。</div>
@@ -700,7 +710,7 @@
       <div class="issue-head"><span class="sev p1">P1</span><span class="ttl">Q6 · 返回键常量双源</span><span class="tag">回归风险</span></div>
       <div class="row"><span class="k">证据</span><span class="v"><code>src/utils/backDecision.ts:9</code> <code>EXIT_WINDOW_MS=2000</code> /
         <code>android/.../MainActivity.java:19</code> <code>EXIT_WINDOW_MS=2000</code>；Toast 文案
-        <code>backHandling.ts:8</code> 与 <code>MainActivity.java:76</code> 各一份。</span></div>
+        <code>backHandling.ts:8</code> 与 <code>MainActivity.java:77</code> 各一份。</span></div>
       <div class="row"><span class="k">影响</span><span class="v">这正是历史上「时灵时不灵」的成因之一：两侧行为不一致时，
         用户看到「一次就退」或「按三次才退」。</span></div>
       <div class="fix">建议：由 JS 把窗口与文案下发给原生（已有 <code>setAtRoot</code> 通道），或至少在同文件注释里交叉引用。</div>
@@ -709,14 +719,29 @@
     <h3 class="h3">5.2 P2 摘要</h3>
     <ul class="tight">
       <li><b>Q7 全盘权限</b>：<code>MANAGE_EXTERNAL_STORAGE</code> 便于扫任意目录，但分发到应用商店会被重点审核；可改为「分区 + 用户手动授权目录」。</li>
-      <li><b>Q8 Media3</b>：<code>MediaNotificationService</code> 用 <code>MediaSessionCompat</code>（<code>:83</code>）；Media3 的 <code>MediaSessionService</code> 是官方推荐路线，适合与 RN 生态一起迁。</li>
+      <li><b>Q8 Media3</b>：<code>MediaNotificationService</code> 用 <code>MediaSessionCompat</code>（<code>:26,141</code>）；Media3 的 <code>MediaSessionService</code> 是官方推荐路线，适合与 RN 生态一起迁。</li>
       <li><b>Q9 测试结构</b>：7 个测试文件覆盖 backDecision/format/libraryFilter/locate/lrc/queue/storage；播放内核、Context、原生桥没有测试，覆盖率数字主要由 storage 支撑。</li>
-      <li><b>Q10 陈旧注释</b>：<code>jest.config.js:14</code> 仍写「当前实际 80.28/68.45/81.31/80.44」，实测为 77.11/61.30/78.78/77.14。</li>
+      <li><b>Q10 陈旧注释</b>：<code>jest.config.js:9</code> 仍写「当前实际 80.28/68.45/81.31/80.44」，实测为 77.11/61.30/78.78/77.14。</li>
       <li><b>Q11 主题遗漏</b>：<code>BootSplash.tsx</code> 5 处 hex；其余 0 处（已全部走 <code>colors</code>）。</li>
       <li><b>Q12 无障碍</b>：<code>accessibilityLabel</code> 26 处，集中在弹窗与播放控制；列表行、Tab 图标未全覆盖。</li>
       <li><b>Q13 发布校验缺失</b>：CI 没有「release 产物存在且 ABI 正确」的断言，PKIX/testOnly 这类坑只能靠人记。</li>
-      <li><b>Q14 仓库卫生</b>：根目录 3 个 APK + <code>build-apk.log</code>（43 KB），已 <code>.gitignore</code>，仅占本地磁盘。</li>
+      <li><b>Q14 仓库卫生</b>：根目录 3 个 APK + 两个构建日志（<code>build-apk.log</code> 44 KB、<code>fast-build.log</code> 45 KB），已 <code>.gitignore</code>，仅占本地磁盘。</li>
     </ul>
+
+    <h3 class="h3" id="s5-3">5.3 复核记录（2026-12-02 · 当前工作区 v2.2.5）</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>复核项</th><th>结论</th><th>依据</th></tr></thead>
+        <tbody>
+          <tr><td>Q1–Q14 关闭情况</td><td><b>0 条关闭 / 14 条未开始</b>，无新增 P0</td><td>逐条代码取证（见上表「证据」列，行号已按当前工作区更新）</td></tr>
+          <tr><td>近期增量是否关闭问题</td><td><code>06771ff</code> 修扫描分批 map 重复消费崩溃、<code>4cad5d0</code> 抽 <code>SongList</code>、<code>95d3f00</code> 改 <code>-PywzpAbi</code>、<code>a4301c3</code> 修 CI — 都是改进，但不关闭 Q1–Q14</td><td>Q1/Q2/Q5/Q13 证据仍在（上表）</td></tr>
+          <tr><td>发布事实</td><td>release 产物仍是 debug 证书（<code>CN=Android Debug</code>），版本已到 2.2.5 / versionCode 54</td><td><code>apksigner verify --print-certs</code>、<code>package.json</code></td></tr>
+          <tr><td>本轮缺陷修复（工作区，未提交）</td><td>① 播到最后一秒后按播放不推进队列 → <code>endedRef</code> + <code>playFromEnd</code>，末尾绕回开头；② 睡眠定时开关语义收敛为「仅到点后等本曲播完」，删除单曲自动暂停分支与相关文案</td><td><code>state/PlayerContext.tsx</code>、<code>components/SleepTimerModal.tsx</code>、<code>screens/PlayerScreen.tsx</code></td></tr>
+          <tr><td>本报告过期项</td><td>版本（2.1.9→2.2.5）、提交数（33→38）、追踪文件（163→164）、规模（9,372→9,594 行 / Java 1,744→1,753）、<code>-Pandroid.injected.testOnly=false</code> 旧规则、多处主页面行号</td><td>本轮已就地更新</td></tr>
+          <tr><td>仍成立的好评</td><td>§4 八条全部仍成立（睡眠定时一条已按新语义重写）</td><td>同上</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <!-- ================= 06 ================= -->
@@ -748,7 +773,18 @@
       <li>启动闸门（同色加载页）、横屏 Tab 高度、系统导航条隐藏、App 图标居中、通知栏按钮改矢量图标。</li>
     </ul>
 
+    <h3 class="h3">6.2.1 已交付：第三轮（2.1.9 → 2.2.5，最近 5 次提交）</h3>
+    <ul class="tight">
+      <li>修复扫描分批 song map 重复消费导致崩溃（<code>06771ff</code>）。</li>
+      <li>首页/搜索/收藏/歌单/队列抽出统一 <code>components/SongList.tsx</code>（80 行），切 Tab 时整表不再整体重渲染（<code>4cad5d0</code>）。</li>
+      <li>单 ABI 打包改 <code>-PywzpAbi=&lt;abi&gt;</code>，由 <code>build.gradle</code> 的 <code>splits</code> 只产该 ABI 的 split 包，彻底不再触发 <code>testOnly</code>（<code>95d3f00</code>）。</li>
+      <li>CI Android job 修复：去掉 <code>setup-android@v3</code>、升级 action 版本（<code>a4301c3</code>）。</li>
+      <li>本报告按 v2.2.5 / 38 commits 重新取证，§5 增加「状态」列并新增 5.3 复核记录。</li>
+      <li>工作区新增两项缺陷修复（未提交）：播到最后一秒后按播放不跳下一首（<code>endedRef</code> + <code>playFromEnd</code>）；睡眠定时开关语义收敛为「仅到点后等本曲播完」并改写按钮文案。</li>
+    </ul>
+
     <h3 class="h3">6.3 第三轮建议（按 ROI 排序）</h3>
+    <p style="color:var(--muted);font-size:13.5px">复核状态：截至 2026-12-02 对当前工作区取证，下表 8 项<b>均未开始</b>（Q3/Q13 仍可先行，一次性配置、风险低）。</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>#</th><th>动作</th><th>对应</th><th>收益</th><th>风险</th></tr></thead>
@@ -770,13 +806,14 @@
       <table>
         <thead><tr><th>旧文档结论</th><th>当前事实</th><th>证据</th></tr></thead>
         <tbody>
-          <tr><td>返回键已「收敛为 JS 单一真源」，MainActivity 只剩 19 行</td><td>Home 级双击退出重新由原生消费；JS 只做导航决策并用 <code>setAtRoot</code> 同步；MainActivity 82 行</td><td><code>utils/backHandling.ts:41-78</code>、<code>MainActivity.java:67-81</code></td></tr>
-          <tr><td>FlashList 已全面替换，getItemLayout 已删除</td><td>FlashList 仅 5 屏；Folders/Playlists 仍 FlatList，分组仍 SectionList；<code>rowMetrics</code> 保留并服务 FlatList</td><td><code>SongSectionList.tsx:39,145</code>、<code>rowMetrics.ts:52</code></td></tr>
+          <tr><td>返回键已「收敛为 JS 单一真源」，MainActivity 只剩 19 行</td><td>Home 级双击退出重新由原生消费；JS 只做导航决策并用 <code>setAtRoot</code> 同步；MainActivity 83 行</td><td><code>utils/backHandling.ts:41-78</code>、<code>MainActivity.java:67-81</code></td></tr>
+          <tr><td>FlashList 已全面替换，getItemLayout 已删除</td><td>FlashList 仅 5 屏；Folders/Playlists 仍 FlatList，分组仍 SectionList；<code>rowMetrics</code> 保留并服务 FlatList</td><td><code>SongSectionList.tsx:39,183</code>、<code>rowMetrics.ts:52</code></td></tr>
           <tr><td>覆盖率 80.28 / 68.45 / 81.31 / 80.44</td><td>77.11 / 61.30 / 78.78 / 77.14（jest 注释未更新）</td><td><code>npm test -- --coverage</code></td></tr>
-          <tr><td>规模 45 文件 9,159 行 / Java 1,655 行 / 146 文件</td><td>45 文件 9,372 行 / Java 1,744 行 / 163 追踪文件</td><td>本轮换行计数 + <code>git ls-files</code></td></tr>
-          <tr><td>版本 v2.1.1</td><td>2.1.9（versionCode 47）</td><td><code>package.json</code>、<code>build.gradle:25</code></td></tr>
+          <tr><td>规模 45 文件 9,159 行 / Java 1,655 行 / 146 文件</td><td>46 文件 9,594 行 / Java 1,753 行 / 164 追踪文件</td><td>本轮换行计数 + <code>git ls-files</code></td></tr>
+          <tr><td>版本 v2.1.1</td><td>2.2.5（versionCode 54，工作区未提交；已提交为 2.2.3/52）</td><td><code>package.json</code>、<code>build.gradle:25</code></td></tr>
           <tr><td>无障碍仅 2 处标签</td><td>26 处</td><td>全仓 <code>accessibilityLabel</code> 统计</td></tr>
-          <tr><td>主题硬编码色 57 处未迁</td><td>仅 <code>BootSplash.tsx</code> 5 处，其余已走 <code>colors</code></td><td>逐文件 hex 统计</td></tr>
+          <tr><td>主题硬编码色 57 处未迁</td><td>仅 <code>BootSplash.tsx</code> 4 个 hex 常量 + 2 处 rgba，其余已走 <code>colors</code></td><td>逐文件 hex 统计</td></tr>
+          <tr><td>单 ABI 包必须带 <code>-Pandroid.injected.testOnly=false</code></td><td>已改为 <code>-PywzpAbi=&lt;abi&gt;</code> + <code>splits</code> 只产 split 包，不再传 <code>android.injected.*</code>（<code>95d3f00</code>）</td><td><code>scripts/build-apk.ps1</code>、<code>build.gradle</code></td></tr>
         </tbody>
       </table>
     </div>
@@ -794,8 +831,9 @@
           <tr><td>类型检查</td><td><code>npm run typecheck</code></td><td><span class="sev ok">PASS</span> 0 error（<code>tsc --noEmit</code>，strict）</td></tr>
           <tr><td>静态检查</td><td><code>npm run lint</code></td><td><span class="sev ok">PASS</span> 0 error / 0 warning（ESLint 9 flat config）</td></tr>
           <tr><td>单元测试</td><td><code>npx jest --ci --coverage</code></td><td><span class="sev ok">PASS</span> 7 suites / 77 tests；Stmts 77.11% / Branch 61.30% / Funcs 78.78% / Lines 77.14%</td></tr>
-          <tr><td>代码规模</td><td>逐文件换行计数</td><td>TS/TSX 45 文件 9,372 行；Java 9 文件 1,744 行；测试 7 文件 753 行</td></tr>
-          <tr><td>仓库</td><td><code>git rev-list --count HEAD</code></td><td>33 commits / 163 追踪文件；工作区 7 个文件有未提交改动（属常态，见 AGENTS.md）</td></tr>
+          <tr><td>代码规模</td><td>逐文件换行计数</td><td>TS/TSX 46 文件 9,594 行（src 44 文件 9,571 + 根入口 2 文件 23）；Java 9 文件 1,753 行；测试 7 文件 760 行</td></tr>
+          <tr><td>仓库</td><td><code>git rev-list --count HEAD</code></td><td>38 commits / 164 追踪文件；工作区 6 个文件有未提交改动（含版本号 2.2.5/54 与本轮两项缺陷修复）</td></tr>
+          <tr><td>release 产物</td><td><code>apksigner verify --print-certs</code></td><td><span class="sev warn">WARN</span> <code>YWZPlayer-2.2.5-arm64-v8a.apk</code>（22,501,285 B）签名者 <code>CN=Android Debug</code> — Q3 仍成立</td></tr>
           <tr><td>依赖健康</td><td><code>npm ls --depth=0</code></td><td>无 invalid / 无 extraneous</td></tr>
         </tbody>
       </table>
@@ -823,20 +861,24 @@
       <li><b>覆盖率</b>：<code>npx jest --ci --coverage</code> 全量，非增量；阈值 75/60/75/75 已通过。</li>
       <li><b>P0/P1/P2</b>：P0 必须满足「会导致数据丢失、无法启动或必现崩溃」；本轮无 P0。</li>
       <li><b>行号</b>：均以当前工作区文件为准，改动代码后需重新核对。</li>
+      <li><b>状态口径</b>：05 表「状态」列按 2026-12-02 复核填写——问题在代码中仍有证据即「未开始」；
+        仅在 5.3 记录本轮工作区已修、但尚未提交的两项缺陷（与 Q1–Q14 无关）。</li>
     </ul>
 
     <h3 class="h3">7.4 结论</h3>
     <p style="color:#cfd6e3">
       这个项目已经从「能播」走到了「结构性可控」：核心状态机、纯函数层、构建链路都有明确的边界和防回退注释，
-      质量门禁（tsc/lint/77 例）长期为绿。当前主要矛盾不再是崩溃，而是<b>规模带来的性能与发布工程问题</b>——
+      质量门禁（tsc/lint/77 例）长期为绿。2026-12-02 按当前工作区复核，<b>Q1–Q14 无一关闭</b>：
+      当前主要矛盾不再是崩溃，而是<b>规模带来的性能与发布工程问题</b>——
       巨型 Context、扫描写入放大、AsyncStorage 容量边界、debug 签名，以及三套列表实现的一致性。
       建议下一轮优先做「可分发」与「大库不炸」两件事（Q3/Q2/Q4），再动 Context 拆分（Q1）这类触及面大的重构。
+      复核明细见 5.3。
     </p>
   </section>
 
   <footer class="footer">
-    <span>YWZPlayer · 项目分析报告 · 数据复测于 2026-12-02（v2.1.9 / 33 commits）</span>
-    <span>本报告由代码与命令实测生成；引用行号以当前工作区为准</span>
+    <span>YWZPlayer · 项目分析报告 · 数据复测于 2026-12-02（v2.2.5 / 38 commits）</span>
+    <span>本报告由代码与命令实测生成；引用行号以当前工作区为准 · 05 表状态与 5.3 为本次复核新增</span>
   </footer>
 </div>
 </body>

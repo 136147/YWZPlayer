@@ -8,7 +8,9 @@ import type {
   ThemeName,
 } from '../types';
 import type {LibraryDir} from '../utils/libraryFilter';
+import {diag} from './diag';
 import {loadSongsFromDb, saveSongsToDb} from './songDb';
+import {readPlaybackMirror, writePlaybackMirror} from './playbackMirror';
 
 export const STORAGE_KEYS = {
   songs: 'ywzplayer:songs:v1',
@@ -174,6 +176,17 @@ export function createPlaylistRecord(
     createdAt: now,
     updatedAt: now,
   };
+}
+
+/** 统计这次「添加到歌单」实际新增/被跳过的歌曲数（去重、已存在、非法 id 都算跳过） */
+export function countPlaylistAdditions(
+  playlist: Playlist,
+  songIds: ReadonlyArray<string>,
+): {added: number; skipped: number} {
+  const incoming = normalizeSongIds(songIds);
+  const owned = new Set(playlist.songIds);
+  const added = incoming.filter(id => !owned.has(id)).length;
+  return {added, skipped: Math.max(songIds.length, 0) - added};
 }
 
 export function addSongsToPlaylistRecord(
@@ -585,14 +598,14 @@ export async function saveDirs(dirs: LibraryDir[]): Promise<SaveResult> {
   return writeJson(STORAGE_KEYS.dirs, dirs);
 }
 
-export async function loadPlayback(): Promise<SavedPlayback | null> {
-  const raw = await readJson<SavedPlayback | null>(STORAGE_KEYS.playback, null);
+function normalizePlayback(raw: SavedPlayback | null): SavedPlayback | null {
   if (!raw || !Array.isArray(raw.songIds) || raw.songIds.length === 0) {
     return null;
   }
   return {
     songIds: normalizeSongIds(raw.songIds),
     index: Number.isFinite(raw.index) ? Math.max(0, raw.index) : 0,
+    songId: typeof raw.songId === 'string' && raw.songId.length > 0 ? raw.songId : undefined,
     positionMs: Number.isFinite(raw.positionMs) ? Math.max(0, raw.positionMs) : 0,
     shuffle: !!raw.shuffle,
     repeat: raw.repeat === 'all' || raw.repeat === 'one' ? raw.repeat : 'off',
@@ -602,5 +615,32 @@ export async function loadPlayback(): Promise<SavedPlayback | null> {
   };
 }
 
-export const savePlayback = (state: SavedPlayback) =>
-  writeJson(STORAGE_KEYS.playback, state);
+export async function loadPlayback(): Promise<SavedPlayback | null> {
+  diag('store', 'load start');
+  const [raw, mirrored] = await Promise.all([
+    readJson<SavedPlayback | null>(STORAGE_KEYS.playback, null),
+    readPlaybackMirror<SavedPlayback>(),
+  ]);
+  const fromDisk = normalizePlayback(raw);
+  const fromMirror = normalizePlayback(mirrored);
+  diag(
+    'store',
+    `load disk=${fromDisk ? fromDisk.songIds.length : 0} mirror=${fromMirror ? fromMirror.songIds.length : 0}`,
+  );
+  // 镜像比磁盘新，说明上次退出时 AsyncStorage 没写完：以镜像为准，并补写一次磁盘
+  if (fromMirror && (!fromDisk || fromMirror.updatedAt > fromDisk.updatedAt)) {
+    void writeJson(STORAGE_KEYS.playback, fromMirror);
+    return fromMirror;
+  }
+  return fromDisk;
+}
+
+export const savePlayback = (state: SavedPlayback) => {
+  diag(
+    'store',
+    `save ids=${state.songIds.length} idx=${state.index} songId=${state.songId ?? '-'} pos=${Math.round(state.positionMs)} playing=${state.playing}`,
+  );
+  // 先同步写原生镜像（进程被杀也留得住），再走异步 AsyncStorage
+  writePlaybackMirror(state);
+  return writeJson(STORAGE_KEYS.playback, state);
+};

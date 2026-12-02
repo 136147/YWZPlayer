@@ -20,6 +20,7 @@ import {getAppInfo, getPermissionStatus} from '../services/scanner';
 import type {AppInfo, OrientationMode, SortMode} from '../types';
 import type {RootStackParamList} from '../navigation/types';
 import {formatDateTime} from '../utils/format';
+import {exportDiagLog} from '../services/diag';
 import {IconImage, Screen} from '../components/Common';
 import chevronRightIcon from '../assets/icons/chevron_right.png';
 
@@ -430,6 +431,22 @@ export function SettingsScreen() {
               v{appInfo?.versionName ?? '1.0.0'}
             </Text>
           }
+        />
+        <Row
+          label="导出诊断日志"
+          hint="播放问题排查用：导出到系统「下载」目录后发给开发者"
+          onPress={() => {
+            exportDiagLog()
+              .then(path => {
+                Alert.alert(
+                  '已导出',
+                  path
+                    ? `诊断日志已保存到：\n${path}`
+                    : '暂无日志：请先播放一段时间再导出',
+                );
+              })
+              .catch(() => Alert.alert('导出失败', '请稍后重试'));
+          }}
         />
         <View style={{paddingHorizontal: 20, paddingTop: 10}}>
           <Text style={{color: colors.textFaint, fontSize: fs(11), marginBottom: 8}}>

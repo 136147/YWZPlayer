@@ -21,8 +21,8 @@ android {
         applicationId "com.ywzplayer"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 52
-        versionName "2.2.3"
+        versionCode 90
+        versionName "2.5.8"
     }
     signingConfigs {
         debug {
@@ -93,6 +93,11 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // 通知栏 / 锁屏媒体控制（MediaSessionCompat + MediaStyle）
     implementation("androidx.media:media:1.7.0")
+    // 编译期可见 media3：NativeVideoBridge 直接引用 RNV 的 ReactExoplayerView/Source，
+    // 这两个类的签名里出现 media3 类型；版本与 RNV 的 RNVideo_media3Version 保持一致。
+    compileOnly("androidx.media3:media3-exoplayer:1.8.0")
+    compileOnly("androidx.media3:media3-common:1.8.0")
+    compileOnly("androidx.media3:media3-ui:1.8.0")
 
     // Autolinked library modules（react-native-fs 无任何 JS 引用，已随依赖一起移除）
     implementation project(':react-native-async-storage_async-storage')

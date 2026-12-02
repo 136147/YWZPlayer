@@ -104,6 +104,13 @@ export interface Settings {
 export interface SavedPlayback {
   songIds: string[];
   index: number;
+  /**
+   * 保存时正在播的那首歌的 id。
+   * 恢复时优先按它定位：曲库里的歌被删/被过滤后，saved.songIds 里对不上的那条会
+   * 被丢掉，后面的下标整体前移一位，只按 index 恢复就会落到相邻的另一首
+   * （用户反馈「退出后保存的不是当时那首」）。
+   */
+  songId?: string;
   positionMs: number;
   shuffle: boolean;
   repeat: RepeatMode;
@@ -116,8 +123,9 @@ export interface SavedPlayback {
 
 /**
  * 睡眠定时：倒计时（endAt 为毫秒时间戳）。
- * 到点后不打断当前歌曲：若本曲仍在播放，等它自然播完再暂停（PlayerContext.sleepStopPending）；
- * 已暂停 / 没有歌曲时到点立即停。
- * 「播放完当前歌曲后关闭」是独立开关（PlayerContext.stopAfterTrack），可与倒计时同时生效。
+ * 到点后的行为由「到点后播完本曲再停」开关（PlayerContext.stopAfterTrack）决定：
+ * - 开关开启且本曲仍在播放：等它自然播完再暂停（PlayerContext.sleepStopPending）；
+ * - 开关关闭（或已暂停 / 没有歌曲）：到点立即暂停。
+ * 该开关只对睡眠定时到点生效，单独开启不会让每首歌播完就暂停。
  */
 export type SleepTimer = {minutes: number; endAt: number};

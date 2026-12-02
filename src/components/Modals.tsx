@@ -191,6 +191,7 @@ export function PlaylistPickerModal({
   visible,
   playlists,
   songTitle,
+  songId,
   onPick,
   onCreateAndAdd,
   onClose,
@@ -198,6 +199,8 @@ export function PlaylistPickerModal({
   visible: boolean;
   playlists: Playlist[];
   songTitle?: string;
+  /** 当前待添加歌曲的 id：用于在列表里标出「已添加 ✓」，避免重复点却仍提示成功 */
+  songId?: string;
   onPick: (playlistId: string) => void;
   onCreateAndAdd: (name: string) => void;
   onClose: () => void;
@@ -250,27 +253,42 @@ export function PlaylistPickerModal({
                 还没有歌单，先新建一个吧
               </Text>
             ) : (
-              playlists.map(playlist => (
-                <Pressable
-                  key={playlist.id}
-                  onPress={() => onPick(playlist.id)}
-                  style={({pressed}) => [
-                    styles.pickerRow,
-                    {
-                      borderBottomColor: colors.border,
-                      backgroundColor: pressed
-                        ? colors.surfaceHigh
-                        : 'transparent',
-                    },
-                  ]}>
-                  <Text style={{color: colors.text, fontSize: fs(15)}}>
-                    {playlist.name}
-                  </Text>
-                  <Text style={{color: colors.textFaint, fontSize: fs(12)}}>
-                    {formatCount(playlist.songIds.length)} 首
-                  </Text>
-                </Pressable>
-              ))
+              playlists.map(playlist => {
+                const contains = !!songId && playlist.songIds.includes(songId);
+                return (
+                  <Pressable
+                    key={playlist.id}
+                    onPress={() => onPick(playlist.id)}
+                    style={({pressed}) => [
+                      styles.pickerRow,
+                      {
+                        borderBottomColor: colors.border,
+                        backgroundColor: pressed
+                          ? colors.surfaceHigh
+                          : 'transparent',
+                      },
+                    ]}>
+                    <Text style={{color: colors.text, fontSize: fs(15)}}>
+                      {playlist.name}
+                    </Text>
+                    <View style={{flexDirection: 'row', alignItems: 'center'}}>
+                      {contains ? (
+                        <Text
+                          style={{
+                            color: colors.accent,
+                            fontSize: fs(12),
+                            marginRight: 8,
+                          }}>
+                          已添加 ✓
+                        </Text>
+                      ) : null}
+                      <Text style={{color: colors.textFaint, fontSize: fs(12)}}>
+                        {formatCount(playlist.songIds.length)} 首
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })
             )}
           </ScrollView>
           {creating ? (

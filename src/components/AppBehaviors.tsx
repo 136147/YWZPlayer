@@ -29,11 +29,13 @@ const TAB_ROUTE_NAMES = new Set([
  * 把 autoResumed 清掉，不会出现「听歌听到一半被强制拉到播放页」。
  */
 export function LaunchJump() {
-  const {autoResumed} = usePlayer();
+  const {autoResumed, isPlaying} = usePlayer();
   const jumpedRef = useRef(false);
 
   useEffect(() => {
-    if (!autoResumed || jumpedRef.current) {
+    // 只有「恢复出来的确正在播放」才跳播放页：若恢复失败/停在暂停态，
+    // 留在首页由用户自己点播，避免出现「进了播放页却没有声音」。
+    if (!autoResumed || !isPlaying || jumpedRef.current) {
       return;
     }
     jumpedRef.current = true;
@@ -56,7 +58,7 @@ export function LaunchJump() {
     }, 50);
 
     return () => clearInterval(timer);
-  }, [autoResumed]);
+  }, [autoResumed, isPlaying]);
 
   return null;
 }

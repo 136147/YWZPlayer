@@ -18,6 +18,7 @@ import {
   addSongsToPlaylistRecord,
   buildShardKeys,
   chunkItems,
+  countPlaylistAdditions,
   createPlaylistRecord,
   DEFAULT_SETTINGS,
   loadSongs,
@@ -123,6 +124,22 @@ describe('歌单记录操作', () => {
     expect(added.songIds).toEqual(['a', 'b']);
     expect(added.updatedAt).toBe(500);
     expect(addSongsToPlaylistRecord(added, ['a'], 900)).toBe(added);
+  });
+
+  it('统计新增数量：已存在/重复/非法 id 都算跳过', () => {
+    const playlist = {...makePlaylist(), songIds: ['a']};
+    expect(countPlaylistAdditions(playlist, ['b'])).toEqual({
+      added: 1,
+      skipped: 0,
+    });
+    expect(countPlaylistAdditions(playlist, ['a'])).toEqual({
+      added: 0,
+      skipped: 1,
+    });
+    expect(countPlaylistAdditions(playlist, ['a', 'b', 'b', '', 7])).toEqual({
+      added: 1,
+      skipped: 4,
+    });
   });
 
   it('移除歌曲', () => {

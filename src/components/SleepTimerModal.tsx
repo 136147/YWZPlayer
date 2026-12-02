@@ -31,8 +31,9 @@ export function formatMinutesLabel(minutes: number): string {
  * 睡眠定时面板：
  * - 快捷：15 分钟 ~ 6 小时
  * - 自定义：按时、分选择（最多 6 小时，默认 1 小时）
- * - 开关：是否播放完关闭（播完当前歌曲后暂停，不再自动切歌）
- * - 倒计时到点：本曲还在播时只置「待停」，播完再暂停（不打断本曲）
+ * - 开关：睡眠定时到点后是否等本曲播完再停（不影响单曲结束，不会每首播完就暂停）
+ * - 倒计时到点：开关开启且本曲还在播时只置「待停」，播完再暂停；
+ *   开关关闭则到点立即暂停
  */
 export function SleepTimerModal({
   visible,
@@ -140,7 +141,7 @@ export function SleepTimerModal({
                 marginTop: 4,
                 marginBottom: 12,
               }}>
-              到点后播完当前歌曲再暂停；最多可设置 6 小时
+              定时到点：开关开启则播完本曲再停，关闭则立即停止；最多可设置 6 小时
             </Text>
 
             {timer || stopAfterTrack || stopPending ? (
@@ -165,7 +166,7 @@ export function SleepTimerModal({
                       fontSize: fs(12),
                       marginTop: timer ? 3 : 0,
                     }}>
-                    已开启：播放完当前歌曲后关闭
+                    已开启：定时到点后，等本曲播完再停
                   </Text>
                 ) : null}
                 {stopPending ? (
@@ -253,7 +254,7 @@ export function SleepTimerModal({
                     fontSize: fs(14),
                     fontWeight: '600',
                   }}>
-                  播放完当前歌曲后关闭
+                  到点后播完本曲再停
                 </Text>
                 <Text
                   style={{
@@ -261,7 +262,7 @@ export function SleepTimerModal({
                     fontSize: fs(11),
                     marginTop: 3,
                   }}>
-                  播完本曲后暂停，不再自动切歌
+                  仅对睡眠定时生效：到点时本曲还没播完，开启则继续播完再暂停，关闭则到点立即暂停；不会让每一首播完就停
                 </Text>
               </View>
               <Switch

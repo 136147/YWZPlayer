@@ -17,6 +17,7 @@ import type {
 } from '../types';
 import {
   addSongsToPlaylistRecord,
+  countPlaylistAdditions,
   createPlaylistRecord,
   DEFAULT_SETTINGS,
   loadLibrary,
@@ -75,9 +76,25 @@ interface LibraryContextValue {
   /** 打开 / 关闭某个文件夹的收录（false = 该目录歌曲不进曲库） */
   setDirEnabled: (path: string, enabled: boolean) => void;
   createPlaylist: (name: string) => Playlist;
+  /**
+   * 新建歌单并立刻把歌曲放进去（原子操作，避免 createPlaylist 后
+   * 立刻 addToPlaylist 时 playlistsRef 还是旧快照、被误判为「歌单不存在」）。
+   * 返回的 added 就是本次真正新增的歌曲数，调用方据此提示。
+   */
+  createPlaylistWithSongs: (
+    name: string,
+    songIds: string[],
+  ) => {playlist: Playlist; added: number; skipped: number};
   renamePlaylist: (playlistId: string, name: string) => void;
   deletePlaylist: (playlistId: string) => void;
-  addToPlaylist: (playlistId: string, songIds: string[]) => void;
+  /**
+   * 把歌曲加进歌单；返回本次实际新增 / 被跳过（已存在、重复、非法 id）的数量，
+   * 调用方据此提示「已添加」或「已有这首歌」，不再无条件报成功。
+   */
+  addToPlaylist: (
+    playlistId: string,
+    songIds: string[],
+  ) => {added: number; skipped: number};
   removeFromPlaylist: (playlistId: string, songId: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   songsOfPlaylist: (playlistId: string) => Song[];
@@ -105,6 +122,9 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
   /** 设置的最新快照：给不随设置变化而重建的 useCallback/effect 读用（避免切主题时重排/重过滤） */
   const settingsRef = useRef<Settings>(settings);
   settingsRef.current = settings;
+  /** 歌单最新快照：给不随歌单变化而重建的 useCallback 同步读取用（addToPlaylist 需要同步算结果） */
+  const playlistsRef = useRef<Playlist[]>(playlists);
+  playlistsRef.current = playlists;
 
   // 首次启动：读取本地曲库/歌单/收藏/设置
   useEffect(() => {
@@ -357,6 +377,22 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
     [playlists],
   );
 
+  // 新建 + 立即加歌：用 playlistsRef 的最新快照建歌单，并把歌曲直接放进新建的
+  // 记录里再一次性 setState。不能在 createPlaylist 之后马上 addToPlaylist——
+  // 那个函数读 playlistsRef，此时 React 还没重渲染，新歌单不在快照里，
+  // target 为 undefined，于是误报「里已经有这首歌了」。
+  const createPlaylistWithSongs = useCallback(
+    (name: string, songIds: string[]) => {
+      const record = createPlaylistRecord(name, playlistsRef.current);
+      const counts = countPlaylistAdditions(record, songIds);
+      const playlist =
+        counts.added > 0 ? addSongsToPlaylistRecord(record, songIds) : record;
+      setPlaylists(previous => [playlist, ...previous]);
+      return {playlist, ...counts};
+    },
+    [],
+  );
+
   const renamePlaylist = useCallback((playlistId: string, name: string) => {
     setPlaylists(previous =>
       previous.map(item =>
@@ -369,15 +405,25 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
     setPlaylists(previous => previous.filter(item => item.id !== playlistId));
   }, []);
 
-  const addToPlaylist = useCallback((playlistId: string, songIds: string[]) => {
-    setPlaylists(previous =>
-      previous.map(item =>
-        item.id === playlistId
-          ? addSongsToPlaylistRecord(item, songIds)
-          : item,
-      ),
-    );
-  }, []);
+  const addToPlaylist = useCallback(
+    (playlistId: string, songIds: string[]) => {
+      const target = playlistsRef.current.find(item => item.id === playlistId);
+      const counts = target
+        ? countPlaylistAdditions(target, songIds)
+        : {added: 0, skipped: songIds.length};
+      if (target && counts.added > 0) {
+        setPlaylists(previous =>
+          previous.map(item =>
+            item.id === playlistId
+              ? addSongsToPlaylistRecord(item, songIds)
+              : item,
+          ),
+        );
+      }
+      return counts;
+    },
+    [],
+  );
 
   const removeFromPlaylist = useCallback(
     (playlistId: string, songId: string) => {
@@ -456,6 +502,7 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       toggleFavorite,
       setDirEnabled,
       createPlaylist,
+      createPlaylistWithSongs,
       renamePlaylist,
       deletePlaylist,
       addToPlaylist,
@@ -487,6 +534,7 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       toggleFavorite,
       setDirEnabled,
       createPlaylist,
+      createPlaylistWithSongs,
       renamePlaylist,
       deletePlaylist,
       addToPlaylist,

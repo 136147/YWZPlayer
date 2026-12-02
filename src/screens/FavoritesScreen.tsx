@@ -1,6 +1,5 @@
-import React, {useRef} from 'react';
+import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {FlashList, type FlashListRef} from '@shopify/flash-list';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useIsFocused} from '@react-navigation/native';
 
@@ -8,32 +7,21 @@ import type {RootStackParamList} from '../navigation/types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {formatCount, formatDurationHuman, totalDurationMs} from '../utils/format';
 import arrowBackIcon from '../assets/icons/arrow_back.png';
-import heartOutlineIcon from '../assets/icons/heart_outline.png';
-import {EmptyState, IconButton, Screen} from '../components/Common';
-import {SongRow} from '../components/SongRow';
-import {useScrollIndicator} from '../components/ScrollIndicator';
-import {
-  useAutoScrollToCurrent,
-} from '../components/useAutoScrollToCurrent';
-import type {Song} from '../types';
+import searchIcon from '../assets/icons/search.png';
+import {IconButton, Screen} from '../components/Common';
+import {FavoritesPanel} from '../components/FavoritesPanel';
+import {openPlayer} from '../navigation/openPlayer';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Favorites'>;
 
 export function FavoritesScreen({navigation}: Props) {
-  const {favoriteSongs, favoriteSet, toggleFavorite} = useLibrary();
-  const {playQueue, currentSong} = usePlayer();
+  const {favoriteSongs} = useLibrary();
+  const {playQueue} = usePlayer();
   const {colors, fs} = useTheme();
-  const insets = useSafeAreaInsets();
-  const {onScroll, indicator} = useScrollIndicator(colors.textDim);
-  const listRef = useRef<FlashListRef<Song>>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const isFocused = useIsFocused();
-  // active：页面不可见时不做定位也不标记，切回来时会重新定位（v1.1.26 bug 修复）
-  useAutoScrollToCurrent(listRef, favoriteSongs, currentSong?.id, 0.4, {
-    active: isFocused,
-  });
 
   return (
     <Screen>
@@ -44,15 +32,16 @@ export function FavoritesScreen({navigation}: Props) {
             我的收藏
           </Text>
           <Text style={{color: colors.textDim, fontSize: fs(11), marginTop: 2}}>
-            {formatCount(favoriteSongs.length)} 首 ·{' '}
-            {formatDurationHuman(totalDurationMs(favoriteSongs))}
+            {`${formatCount(favoriteSongs.length)} 首 · ${formatDurationHuman(
+              totalDurationMs(favoriteSongs),
+            )}`}
           </Text>
         </View>
         {favoriteSongs.length > 0 ? (
           <Pressable
             onPress={() => {
               playQueue(favoriteSongs, 0, '我的收藏');
-              navigation.navigate('Player');
+              openPlayer(navigation);
             }}
             style={({pressed}) => [
               styles.playAll,
@@ -63,42 +52,24 @@ export function FavoritesScreen({navigation}: Props) {
             </Text>
           </Pressable>
         ) : null}
+        {favoriteSongs.length > 0 ? (
+          <IconButton
+            icon={searchIcon}
+            onPress={() => setSearchOpen(open => !open)}
+            size={38}
+          />
+        ) : null}
       </View>
 
-      {favoriteSongs.length === 0 ? (
-        <EmptyState
-          icon={heartOutlineIcon}
-          title="还没有收藏的歌曲"
-          description="在歌曲列表或播放页点击 ♡ 即可收藏，收藏的歌曲会集中显示在这里。"
-        />
-      ) : (
-        <View style={{flex: 1}}>
-          <FlashList
-            ref={listRef}
-            data={favoriteSongs}
-            keyExtractor={item => item.id}
-            renderItem={({item, index}) => (
-              <SongRow
-                song={item}
-                showIndex
-                index={index}
-                favorite={favoriteSet.has(item.id)}
-                active={currentSong?.id === item.id}
-                onPress={() => {
-                  playQueue(favoriteSongs, index, '我的收藏');
-                  navigation.navigate('Player');
-                }}
-                onToggleFavorite={() => toggleFavorite(item.id)}
-              />
-            )}
-            contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
-            showsVerticalScrollIndicator={false}
-            onScroll={onScroll}
-            scrollEventThrottle={32}
-          />
-          {indicator}
-        </View>
-      )}
+      <FavoritesPanel
+        active={isFocused}
+        searchOpen={searchOpen}
+        onRequestCloseSearch={() => setSearchOpen(false)}
+        onPlay={index => {
+          playQueue(favoriteSongs, index, '我的收藏');
+          openPlayer(navigation);
+        }}
+      />
     </Screen>
   );
 }

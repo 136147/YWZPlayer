@@ -1,3 +1,54 @@
+1、分析下有什么异常没有，目前我只发现一次，有时候，两次返回退出，保存的歌曲不是那时候退出的。
+
+
+1、在通知栏的快速点击下一首多次，然后再点击通知栏进入app，还是会切换歌曲，和通知栏当前显示播放的歌曲不一样。
+2、通知栏连点下一首后从桌面图标进入会停顿再播，为什么前后端这块不能只用后台做监听，不行吗？保持一份监听数据，避免播放界面和通知栏界面的播放按钮和进度不一致，能不能统一下？
+
+
+1、播放页面，点击下一首，然后拖动进度条后，马上切换成后台，到手机桌面，然后点击通知栏的下一首，有几率出现通知栏下一首了，实际播放还是上一首歌曲，分析和修复下这个问题。
+2、通知栏快速点击几次下一首，然后通过App图标点击进入，会停顿一下，再继续播放，查下为什么，修复下这个问题，改完打包；
+
+1、App主页，第二次返回退出，没有保存到最后的播放记录，修复下这个问题，并打包给我测试。
+
+1、通知栏点击上下一首的时候，通知栏的进度条归0了，但歌曲还没播放，进度条开始动变1，然后歌曲真正播放了，又从0开始；
+2、上面现象出现后，我进入播放界面，点击下一首，然后发现，下一首歌曲直接从上一首的位置开始播放，这么多使用问题，麻烦仔细检查下，并修复，打包给我测试。
+3、上网搜索下相关音乐播放器的一些逻辑和功能，一般来说，上下一首都是直接销毁释放当前播放的音频控件，然后开启新的，然后将进度归0，就不会出现音乐都还没开始播放，进度条就动了。
+
+1、通知栏点击上下一首的时候，通知栏的进度条没有暂停，歌曲是暂停播放了，改完打包给我测试，不需要你测试验证。
+
+1、现在还是有问题，版本2.4.2，当前歌曲是A，通知栏下一首点击多次，然后让它播放一会，点击通知栏进入APP，播放的只会是A的下一首，和当前播放的歌曲不一样，而不是通知栏播放的那首歌，一定出现，应该是你改上面的改出问题了，仔细分析下代码。
+2、另外，出现主页两次退出没有记录当前播放歌曲下一次进来没有自动播放。
+
+1、收藏夹也加一个搜索图标，参照播放列表；
+2、现在从通知栏进去，会停顿一下，再继续播放，查下为什么，修复下这个问题，改完打包；
+
+1、现在还是有问题，版本YWZPlayer-2.3.10-arm64-v8a，当前是A，通知栏下一首点击多次，然后让它播放一会，点击通知栏进入APP，播放的只会是A的下一首，而不是通知栏播放的那首歌，有机会出现。
+2、通知栏和播放界面的上下一首按钮功能，应该先马上暂停，再切换歌曲，避免点击后，要等一会才生效，特别是通知栏的上下一首按钮。
+
+1、播放界面，拖动进度条，界面闪动严重，还存在；
+2、播放界面，点击上一首、下一首，出现两次重复的动作，界面闪动严重，还存在；
+3、通知栏，当APP在后台，暂停播放按钮没效果；
+4、通知栏，下一首起作用，但是播放一会后，点击通知栏的操作界面，进入APP，会突然从头播放。
+
+
+1、通知栏的操作，比如我在当前A歌曲播放，我点击下一首几次后，点击通知栏进入，会跳转到A的下一首，和当前实际播放的歌曲不一致；
+2、另外通知栏的下一首，上一首功能，这两个应该是一样的，应该先暂停，然后切换歌曲；通知栏的暂停播放按钮不生效；
+3、播放界面，点击上一首、下一首，出现两次重复的动作，闪动严重；
+
+1、红米R80 pro，还是一样，下一首的歌曲不会自动播放，但通知栏的进度条已经动了，要点进去才会真正播放，上网搜索和分析下代码，为什么，修复下这个问题，并打包给我测试，这个问题排查没有。
+
+1、播放的进度条，拖动，如果手触摸移动出了滚动条区域，会导出闪动，分析当前代码并修复下这个问题，可以上网搜下相关问题。改完打包我测试
+2、通知栏的上一首，下一首，暂停等按钮都没生效。
+3、播放界面的audio/mpeg这行不要。
+
+1、播放歌曲差不多到结尾，然后让它后台，我切换到手机主页，它不会自动播放下一首，通知栏的下一首出来了，并且进度条有动，但是点进APP发现，歌曲并没有播放，然后又从头开始放，分析下这个问题，并找到原因修复，打包给我测试。
+2、通知栏的进度条和播放界面的进度条对不上，当播放界面的进度手动拖动后，统一下。
+
+1、发现播放到最后一秒后，停止，继续播放不会跳到下一首，分析下代码并修复。增加这个
+
+1、睡眠定时，播放完当前歌曲后关闭，是定时启动后，如果到时间了，歌曲还没播放完，这个开关开启了，就等歌曲播放完成后再停止，如果没开启，就立即停止，不是单首就自动暂停的意思，是给睡眠定时用的，不是单首暂停开关，理解错意思了，这个是定时到期后，如果这个开关开启，就不停止，继续播放完，改下按钮的意思和描述避免你理解错误。
+
+
 1、怎么打测试包这么慢，分析下是否有优化空间。
 
 1、重新分析下项目，参照项目分析报告.html，更新下这个文档；
@@ -168,3 +219,49 @@
 
 1、帮我做一个跨平台App，App名用YWZPlayer，副标题 “YWZ Music”，备注 "本地纯净播放器"，参照F:\136147\AView框架，搭建一个本地的跨平台音乐播放器，默认竖屏，也要适配横屏，搜索下音乐播放器的主流功能，列出来实现、如随机、歌词、定时关闭、歌单等功能，将搜索本地的大于30s的可播放音频，不要视频格式的，支持主流音频格式，上网搜索下主流音频格式，一定要支持mp3、flac格式；
 2、先不用上传Github
+
+2026-12-02 修复记录（对应本轮 4 条反馈）：
+1、拖动进度条闪动：根因是按下瞬间用 pageX-locationX 反推滑条左边界，而 locationX 是相对被点中的子 View（已播进度/滑块没有 pointerEvents:none）的，基准整体偏移，一按就跳；另外播放页每 500ms 整页重渲染、封面 Image 每次新建 source 对象，也会闪。已改为子 View pointerEvents="none"、按滑条自身测量换算比例、松手后用保持窗口+容差交还外部进度；封面加 memo/source 缓存；进度订阅下沉到 ProgressBlock，整页不再每 500ms 重渲染。
+2、上一首/下一首出现两次重复动作：切歌瞬间旧曲残留的 onEnd 会再推进一首，通知栏动作重复到达也会连跳。已加手动切歌时间戳（250ms 去抖、onEnd 1.2s 窗口内忽略、1s 内重复 ENDED 过滤）。
+3、通知栏切歌后点进 App 状态不一致/重播：原生 toState 没有下发 appState，服务端 lastAppState 恒为 null，前台也被当成后台走「1.5s 延迟换源」兜底，播放器二次初始化。已补 EXTRA_APP_STATE、JS 把 appState 加进通知同步依赖；服务端只有明确 background/inactive 才换源，回到前台立刻撤销待执行的换源。
+4、冷启动自动播放后又从头开始：同上二次初始化；另外恢复上次播放改为全进程只执行一次，Provider 因主题等重建时不会再把进度拉回旧位置。
+
+
+2026-12-02 修复记录（对应本轮 2 条反馈）：
+1、后台从通知栏切歌后「通知栏已经是下一首、实际还在放上一首」：根因是退后台时冻结了 <Video> 的 source（避免系统重放挂起的换源提交），但后台切歌只通过原生桥 NativeVideoBridge.forceReload 把播放器换到新曲，React 树里的 source 仍停在冻结的旧曲；只要有一次提交落到原生（系统恢复挂载、回前台重放、拖动进度条引起的重渲染），RNV 的 setSrc 就会把已经换好的播放器打回旧曲，而通知栏标题早已跟着 JS 状态更新。已改为：后台切歌时同步把冻结值推到目标曲，保证「React 提交的 source == 原生实际 source」（此时 RNV Source.equals 为真，不会二次初始化）；连续点按按 400ms 窗口合并成一次尾部换源（300ms 静默），换源后 700ms 幂等补发一次（原生桥拿不到 Activity 时兜底），JS 定时器在后台被冻结时由 4s 诊断心跳补发，回到前台前先冲刷待发换源。
+2、通知栏快速连点几次下一首，再点 App 图标进入会「停顿一下再继续播放」：同一根因的另一种表现——回前台时 source 从冻结旧曲切到当前曲会触发 RNV 重新 prepare；另外旧逻辑拿 positionRef（可能还是上一首的进度）做恢复 seek，会把新歌 seek 到旧位置。已改为：回前台按「曲目下标是否在后台变过」决定是否恢复（变过就从头、不 seek 旧进度），restore 真正执行时再校验曲目下标与手动切歌 3s 窗口；并抽出纯函数 src/state/bgSwitch.ts（shouldCoalesceBgSwitch / resumeRestoreTarget / shouldRestoreSeek），配 __tests__/bgSwitch.test.ts。
+版本：2.4.10 (81)，产物 YWZPlayer-2.4.10-arm64-v8a.apk；typecheck 0 error、lint 0 error/0 warning、jest 8 套件 88 用例全过。
+
+2026-12-02 第三轮修复（对应本轮前 2 条反馈）：前后端播放状态统一
+- 现象：通知栏连点「下一首」后，再点通知栏或从图标进入 App，界面会又切一次歌，而且和通知栏显示的那首对不上；进入前后还有一次停顿。
+- 机制：旧逻辑在退后台时把 <Video> 的 source「冻结」成旧曲（React 树停在旧曲上），后台切歌只经原生桥改播放器；回前台再解冻并重放提交，于是可能出现 ①系统把挂起的旧 source 重新 setSrc 回旧曲（通知栏已是新歌、声音还是旧歌）；②回前台连续换两次源，ExoPlayer 二次初始化（顿一下才继续）。
+- 现在：「换到哪首」只有一个语义，<Video source> 永远等于当前曲目，不再冻结；后台换源仍走原生桥，但两边写同一个 uri（Source 相等 → setSrc 幂等，不重建播放器）。原生服务持有一份播放状态副本（曲目 / 在播 / 进度），新增 getPlaybackState 回读与 YWZPlaybackState 广播；JS 在回前台和后台都按「实际在播哪首」对表（decideNativeAdopt：采纳那一首、校正播放态、纠进度、播放器被归零时 seek 回去）。
+- 改动：src/state/PlayerContext.tsx；src/state/bgSwitch.ts（重写为纯决策函数）；src/services/mediaNotification.ts（getNativePlaybackState / subscribeNativePlaybackState）；android/app/src/main/java/com/ywzplayer/MediaNotificationService.java（switchSource / currentState / emitPlaybackState）；MediaNotificationModule.java（getPlaybackState 回读、switchSource 改走服务）；__tests__/bgSwitch.test.ts（对表决策 9 个用例）。删除 resumeRestoreTarget / shouldRestoreSeek / resumeTargetRef 等冻结时代逻辑。
+- 质量门：npm run typecheck 0 error；npm run lint 0 error / 0 warning；npm test 8 套件 88 用例全过；npm run apk 成功，版本 2.4.10 (81) → 2.5.1 (83)，产物 YWZPlayer-2.5.1-arm64-v8a.apk（21.49 MB）。
+
+2026-12-02 第四轮修复（设备日志定位，对应「切回 App 没声音 / 播 2 秒又没声音 / 不是同一首歌」）：
+- 现场取自 ywzplayer-diag-20261202-213632 日志：App 在前台没有任何事件时出现 state nativePlaying=false + persist state-change(playing=false)，声音被静默掐掉；同一首歌连点几次会反复 nat adopt same-song-fresh-nav play=false/true。
+- 根因 1（静默暂停）：原生服务副本里的「是否在播」是通知栏会话的记账值，markSwitchingPaused 切歌瞬间会写 false；JS 的 decideNativeAdopt 会把这个 false 采纳回 setPlaying → <Video paused> → 真静音。现在 decideNativeAdopt 不再返回 playing（在播状态只认 JS 意图），快照只用来看「实际哪首、播到哪」。
+- 根因 2（二次 prepare / 顿一下）：回前台时 JS 把后台合并没发出去的换源 flush 再打一次原生桥，而服务端 1.5s 兜底已经换过同一首 → 同一首 setSrc 两次，播放器重新 prepare，声音断一下。现在回前台不再补发（丢掉挂起的换源，交给前台 <Video source> 提交），服务的 applySwitchSource/scheduleReload 用新增的 nativeUri 去重（8 秒窗口内同一首不重复打桥）。
+- 根因 3（会话记账被覆盖）：applySwitchingPaused 不再写 EXTRA_PLAYING=false，避免快照在 false/true 之间抖动；每次 reconcile 都落 diag（含 in-sync），下次日志能直接看到对表决策。
+- 改动：src/state/bgSwitch.ts（playing 恒 null，去掉 localIsPlaying）；src/state/PlayerContext.tsx（回前台丢弃挂起换源、reconcile 全量日志）；android/app/src/main/java/com/ywzplayer/MediaNotificationService.java（nativeUri/nativeUriAt 去重、applySwitchingPaused 不写在播态、applyState 前台分支同步 nativeUri）；__tests__/bgSwitch.test.ts（12 用例，含静默暂停回归）。
+- 质量门：npm run typecheck 0 error；npm run lint 0 error / 0 warning；npx jest __tests__/bgSwitch.test.ts 12 用例全过；npm run apk 成功，版本 2.5.1 (83) → 2.5.2 (84)，产物 YWZPlayer-2.5.2-arm64-v8a.apk（21.49 MB）。
+- 复现时请仍用 设置 → 导出诊断日志；重点看 nat adopt 的 reason/nativePlaying/localPlaying、svc:switch-skip / svc:reload-skip 是否出现、以及有没有新的 state nativePlaying=false。
+
+2026-12-02 第五轮修复（2.5.2 设备日志，对应「切回 App 从头播 / 顿一下 / 通知栏显示的曲目不对」）：
+- 现场取自 ywzplayer-diag-20261202-214954：appstate active 后 ~50ms 出现 state nativePlaying=false + load + progress ms=0（同一首被重新 prepare，进度归零）；后台连点时出现 song now=某首 但没有任何 nav bg-switch/nvr switch-source/load（通知栏标题跑在该曲真被换源之前）；另有一次无任何事件记录的静默暂停。
+- 修复 1（迟到的旧曲提交）：<Video source> 在后台不再跟随当前曲，冻结在退后台那一首；回到前台的那次渲染里 appState 已是 active，直接提交当前曲，只提交一次。避免系统把后台挂起的旧 source 迟到提交，把原生桥刚换好的新歌 setSrc 回去（通知栏新歌、声音旧歌/没声音）。
+- 修复 2（通知标题超前）：后台连点合并（300ms 尾部换源）期间不再刷新通知栏，等换源真的发出去（bgSyncSeq+1）才推标题，消除「通知栏显示一首根本没播的歌」。
+- 修复 3（回前台从头播兜底）：拿到 active 时记下进度，onProgress 若在 6 秒内发现进度倒退超过 2 秒（原生被重新 prepare 归零）就 seek 回原处并写 resume-recover 日志。
+- 修复 4（原生自愈）：MediaNotificationService 心跳里增加 svc:uri-heal——服务侧想播的 currentUri 与原生最后换到的 nativeUri 不一致且已超 1.5 秒时补一次换源，覆盖「JS 合并定时器在后台被系统冻结、换源请求丢失」的场景。
+- 修复 5：<Video> 的 source 对象做 useMemo（固定引用），少掉每次渲染都产生一次 source 属性更新（RNV 每次 props 更新都会走 setSrc 与 Source.equals 比较）。
+- 改动：src/state/PlayerContext.tsx（lastActiveSourceUriRef/videoSource、bgSyncSeq、resumeGuardRef、resume-recover）、android/app/src/main/java/com/ywzplayer/MediaNotificationService.java（heartbeat uri-heal）。
+- 质量门：npm run typecheck 0 error；npm run lint 0 error / 0 warning；npx jest 8 套件 89 用例全过；npm run apk 成功，版本 2.5.2 (84) → 2.5.3 (85)，产物 YWZPlayer-2.5.3-arm64-v8a.apk（21.49 MB）。
+- 下一轮看日志重点：resume-recover 出现说明原生确实在回前台被重新 prepare；svc:uri-heal 出现说明 JS 侧换源丢了；nat adopt 的 reason 仍是一致性判据。
+
+2026-12-02 第六轮修复（2.5.3 设备日志，对应「两次返回退出，保存的歌曲不是退出时那首」）：
+- 现场取自 ywzplayer-diag-20261202-221012：22:08:28.749 退出时在播 饿狼传说(1000005035)，落盘 ids=199 pos=19927（只记了下标）；22:08:32.773 重开 restore saved ids=199 idx=32，实际恢复成了 飞鸟和蝉(1000004706)；随后一次落盘变成 ids=198 —— 恢复时曲库里少了一首（被删/被过滤），restored 列表整体前移一位，只按 index 定位就落到相邻的另一首。
+- 修复：SavedPlayback 新增 songId（保存时正在播那首的 id）；恢复时优先按 songId 在 restored 里 findIndex，找不到才退回 index（兼容旧记录）。persist / 1 秒镜像 / savePlayback 日志都带上 songId，恢复日志打印 index/via/savedIdx/songId，下次日志可直接判定。
+- 改动：src/types/index.ts（SavedPlayback.songId）；src/services/storage.ts（normalizePlayback 透传 songId、save 日志带 idx/songId）；src/state/PlayerContext.tsx（保存/镜像带 songId、恢复改用 resolveRestoreIndex、补 restored/lib/index 日志）；src/state/bgSwitch.ts（新增纯函数 resolveRestoreIndex）；__tests__/bgSwitch.test.ts（+3 用例，共 15 条）。
+- 质量门：npm run typecheck 0 error；npm run lint 0 error / 0 warning；npx jest 8 套件 92 用例全过；npm run apk 版本 2.5.3 (85) → 2.5.4 (86)，产物 YWZPlayer-2.5.4-arm64-v8a.apk。
+- 同一份日志里还确认：退出落盘是及时的（exit emit → persist app-exiting → store save 同毫秒）；resume-recover 仍出现 3 次（回前台被原生重新 prepare 的根因未解，目前靠进度守卫拨回）；后台连点 8 次只有 4 次真正换源（其余被 next-dedup 合并），通知栏标题只随真正换源前进。

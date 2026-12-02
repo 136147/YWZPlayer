@@ -5,6 +5,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  ToastAndroid,
   View,
 } from 'react-native';
 import type {FlashListRef} from '@shopify/flash-list';
@@ -17,6 +18,7 @@ import type {Song, SortMode} from '../types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
+import {reportTopAreaHeight} from '../theme/topArea';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   EmptyState,
@@ -34,6 +36,8 @@ import {
   useAutoScrollToCurrent,
 } from '../components/useAutoScrollToCurrent';
 import {ActionSheetModal, PlaylistPickerModal} from '../components/Modals';
+import {playlistAddMessage} from '../utils/playlistFeedback';
+import {openPlayer} from '../navigation/openPlayer';
 
 type Props = BottomTabScreenProps<TabParamList, 'Home'>;
 
@@ -57,7 +61,7 @@ export function HomeScreen({navigation}: Props) {
     scanLibrary,
     favoriteSet,
     toggleFavorite,
-    createPlaylist,
+    createPlaylistWithSongs,
     addToPlaylist,
     settings,
     updateSettings,
@@ -123,7 +127,8 @@ export function HomeScreen({navigation}: Props) {
   const onPressSong = useCallback((song: Song) => playSong(song), [playSong]);
 
   const header = (
-    <View>
+    <View
+      onLayout={event => reportTopAreaHeight(event.nativeEvent.layout.height)}>
       <View style={[styles.hero, isLandscape && styles.heroLandscape]}>
         <View style={styles.brandRow}>
           <Text style={{color: colors.accent, fontSize: fs(10), letterSpacing: 1.6}}>
@@ -365,7 +370,7 @@ export function HomeScreen({navigation}: Props) {
           },
           {
             label: '打开播放页',
-            onPress: () => stackNavigation.navigate('Player'),
+            onPress: () => openPlayer(stackNavigation),
           },
         ]}
         onClose={() => setMoreSong(null)}
@@ -374,16 +379,27 @@ export function HomeScreen({navigation}: Props) {
         visible={pickerSong != null}
         playlists={playlists}
         songTitle={pickerSong?.title}
+        songId={pickerSong?.id}
         onPick={playlistId => {
-          if (pickerSong) {
-            addToPlaylist(playlistId, [pickerSong.id]);
+          const song = pickerSong;
+          if (song) {
+            const target = playlists.find(item => item.id === playlistId);
+            const result = addToPlaylist(playlistId, [song.id]);
+            ToastAndroid.show(
+              playlistAddMessage(target?.name ?? '歌单', result),
+              ToastAndroid.SHORT,
+            );
           }
           setPickerSong(null);
         }}
         onCreateAndAdd={name => {
-          const created = createPlaylist(name);
-          if (pickerSong) {
-            addToPlaylist(created.id, [pickerSong.id]);
+          const song = pickerSong;
+          if (song) {
+            const {playlist, added} = createPlaylistWithSongs(name, [song.id]);
+            ToastAndroid.show(
+              playlistAddMessage(playlist.name, {added}),
+              ToastAndroid.SHORT,
+            );
           }
           setPickerSong(null);
         }}

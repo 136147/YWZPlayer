@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import {BackHandler, ToastAndroid} from 'react-native';
+import {BackHandler, DeviceEventEmitter, ToastAndroid} from 'react-native';
 
 import {navigationRef} from '../navigation/navigationRef';
 import {setNativeBackRoot} from '../services/scanner';
@@ -101,7 +101,9 @@ export function useAndroidBackGuard(): void {
           return true;
         case 'exit':
           resetArm();
-          BackHandler.exitApp();
+          // 先通知播放器落盘播放记录，再退出；等 400ms 给 AsyncStorage 写完。
+          DeviceEventEmitter.emit('YWZAppExiting');
+          setTimeout(() => BackHandler.exitApp(), 400);
           return true;
         case 'home': {
           resetArm();

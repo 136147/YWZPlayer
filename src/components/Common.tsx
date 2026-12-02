@@ -295,7 +295,7 @@ export function PlayPauseButton({  playing,
   );
 }
 
-export function Cover({
+export const Cover = React.memo(function Cover({
   uri,
   size,
   radius,
@@ -314,11 +314,15 @@ export function Cover({
     setFailed(false);
   }, [uri]);
 
-  const showImage = Boolean(uri) && !failed;
-  if (showImage) {
+  // source 对象必须缓存：父组件每次重渲染都新建 {uri} 会让 Image 重新解码，
+  // 播放页频繁刷新时封面会一闪一闪。
+  const source = React.useMemo(() => (uri ? {uri} : null), [uri]);
+
+  const showImage = Boolean(source) && !failed;
+  if (showImage && source) {
     return (
       <Image
-        source={{uri: uri as string}}
+        source={source}
         onError={() => setFailed(true)}
         style={{width: size, height: size, borderRadius: radiusValue}}
         resizeMode="cover"
@@ -342,7 +346,7 @@ export function Cover({
       </Text>
     </View>
   );
-}
+});
 
 export function EmptyState({
   icon,
