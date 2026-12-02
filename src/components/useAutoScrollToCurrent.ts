@@ -62,6 +62,8 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
   const lastDoneRef = useRef<string | undefined>(undefined);
   const resetKeyRef = useRef(resetKey);
   const prevActiveRef = useRef(active);
+  /** 列表是否已经成功定位过一次（行高已测量）：之后重新可见时只需瞬跳一次。 */
+  const laidOutRef = useRef(false);
   const length = data.length;
 
   useEffect(() => {
@@ -69,6 +71,7 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
     if (resetKey !== resetKeyRef.current) {
       resetKeyRef.current = resetKey;
       lastDoneRef.current = undefined;
+      laidOutRef.current = false;
     }
     if (!active) {
       // 不可见：不滚、不标记。等重新可见时 effect 会因为 active 变化再跑一次。
@@ -105,11 +108,23 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
         // 兜底交给 makeScrollToIndexFailed
       }
     };
-    // 三次尝试：等布局 → 等兜底跳位后行被测量 → 再确认一次
+    // 列表还没量过行高时补两次重试；已经定位成功过（行高已知，比如切 tab 回来）
+    // 就只瞬跳一次——同一位置连跳三次会白跑两次布局/绘制，700 首时肉眼可见地拖慢切换。
+    const coldLayout = !laidOutRef.current;
     timers.push(setTimeout(scroll, 60));
-    timers.push(setTimeout(scroll, 300));
-    timers.push(setTimeout(scroll, 600));
-    timers.push(setTimeout(() => onPositioned?.(), 700));
+    if (coldLayout) {
+      timers.push(setTimeout(scroll, 300));
+      timers.push(setTimeout(scroll, 600));
+    }
+    timers.push(
+      setTimeout(
+        () => {
+          laidOutRef.current = true;
+          onPositioned?.();
+        },
+        coldLayout ? 700 : 140,
+      ),
+    );
     return () => {
       timers.forEach(clearTimeout);
     };

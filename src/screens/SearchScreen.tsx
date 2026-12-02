@@ -6,7 +6,7 @@ import React, {
   useState,
 } from 'react';
 import {StyleSheet, Text, TextInput, View} from 'react-native';
-import {FlashList, type FlashListRef} from '@shopify/flash-list';
+import type {FlashListRef} from '@shopify/flash-list';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 
@@ -18,7 +18,7 @@ import {useTheme} from '../theme/theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EmptyState, Screen} from '../components/Common';
 import searchIcon from '../assets/icons/search.png';
-import {SongRow} from '../components/SongRow';
+import {SongList} from '../components/SongList';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {
   useAutoScrollToCurrent,
@@ -75,6 +75,19 @@ export function SearchScreen() {
     active: isFocused,
   });
   const resultsRevealed = revealedFor === deferredQuery;
+
+  // 搜索结果列表的行点击：放进 useCallback，切 tab 重渲染时 SongList 的 props 才稳定
+  const handlePlay = useCallback(
+    (song: Song, index: number) => {
+      playQueue(
+        results,
+        index,
+        query.trim() ? `搜索「${query.trim()}」` : '全部歌曲',
+      );
+      navigation.navigate('Player');
+    },
+    [navigation, playQueue, query, results],
+  );
 
   return (
     <Screen>
@@ -144,29 +157,17 @@ export function SearchScreen() {
         />
       ) : (
         <View style={{flex: 1, opacity: resultsRevealed ? 1 : 0}}>
-          <FlashList
-            ref={listRef}
+          <SongList
+            listRef={listRef}
             data={results}
-            keyExtractor={item => item.id}
-            renderItem={({item, index}) => (
-              // 与首页同一套行组件与「⋯」菜单能力（收藏 / 添加到歌单 / 打开播放页）
-              <SongRow
-                song={item}
-                active={currentSong?.id === item.id}
-                favorite={favoriteSet.has(item.id)}
-                onPress={() => {
-                  playQueue(results, index, query.trim() ? `搜索「${query.trim()}」` : '全部歌曲');
-                  navigation.navigate('Player');
-                }}
-                onToggleFavorite={() => toggleFavorite(item.id)}
-                onMore={() => setMoreSong(item)}
-              />
-            )}
-            contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
+            activeSongId={currentSong?.id}
+            favoriteSet={favoriteSet}
+            onPress={handlePlay}
+            onToggleFavorite={toggleFavorite}
+            onMore={setMoreSong}
+            bottomInset={insets.bottom}
             onScroll={onScroll}
-            scrollEventThrottle={32}
+            keyboardShouldPersistTaps="handled"
           />
           {indicator}
         </View>

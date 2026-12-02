@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import {FlashList, type FlashListRef} from '@shopify/flash-list';
+import type {FlashListRef} from '@shopify/flash-list';
 import type {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useIsFocused, useNavigation} from '@react-navigation/native';
@@ -27,6 +27,7 @@ import {
 import searchIcon from '../assets/icons/search.png';
 import musicNoteIcon from '../assets/icons/music_note.png';
 import {SongRow} from '../components/SongRow';
+import {SongList} from '../components/SongList';
 import {SongSectionList} from '../components/SongSectionList';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {
@@ -92,9 +93,9 @@ export function HomeScreen({navigation}: Props) {
     setSortOpen(true);
   }, []);
 
-  const onPlay = useCallback(
-    (songId: string) => {
-      const index = sortedSongs.findIndex(song => song.id === songId);
+  const playSong = useCallback(
+    (song: Song) => {
+      const index = sortedSongs.findIndex(item => item.id === song.id);
       if (index >= 0) {
         playQueue(sortedSongs, index, '全部歌曲');
         stackNavigation.navigate('Player');
@@ -102,6 +103,24 @@ export function HomeScreen({navigation}: Props) {
     },
     [playQueue, sortedSongs, stackNavigation],
   );
+
+  // 行组件与回调都保持引用稳定：切 tab 时首页会重渲染一次，
+  // 稳定之后 SongList（memo）与 SongSectionList 的列表子树不会跟着重渲染。
+  const renderSongRow = useCallback(
+    (song: Song) => (
+      <SongRow
+        song={song}
+        active={currentSong?.id === song.id}
+        favorite={favoriteSet.has(song.id)}
+        onPress={() => playSong(song)}
+        onToggleFavorite={() => toggleFavorite(song.id)}
+        onMore={() => setMoreSong(song)}
+      />
+    ),
+    [currentSong?.id, favoriteSet, playSong, toggleFavorite],
+  );
+
+  const onPressSong = useCallback((song: Song) => playSong(song), [playSong]);
 
   const header = (
     <View>
@@ -252,16 +271,6 @@ export function HomeScreen({navigation}: Props) {
   }
 
   const grouped = settings.sort === 'artist';
-  const renderSongRow = (song: Song) => (
-    <SongRow
-      song={song}
-      active={currentSong?.id === song.id}
-      favorite={favoriteSet.has(song.id)}
-      onPress={() => onPlay(song.id)}
-      onToggleFavorite={() => toggleFavorite(song.id)}
-      onMore={() => setMoreSong(song)}
-    />
-  );
 
   return (
     <Screen>
@@ -271,19 +280,20 @@ export function HomeScreen({navigation}: Props) {
           songs={sortedSongs}
           activeSongId={currentSong?.id}
           active={isFocused}
-          renderItem={song => renderSongRow(song)}
+          renderItem={renderSongRow}
         />
       ) : (
         <View style={{flex: 1, opacity: listRevealed ? 1 : 0}}>
-          <FlashList
-            ref={listRef}
+          <SongList
+            listRef={listRef}
             data={sortedSongs}
-            keyExtractor={item => item.id}
-            renderItem={({item}) => renderSongRow(item)}
-            contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
-            showsVerticalScrollIndicator={false}
+            activeSongId={currentSong?.id}
+            favoriteSet={favoriteSet}
+            onPress={onPressSong}
+            onToggleFavorite={toggleFavorite}
+            onMore={setMoreSong}
+            bottomInset={insets.bottom}
             onScroll={onScroll}
-            scrollEventThrottle={32}
           />
           {indicator}
         </View>

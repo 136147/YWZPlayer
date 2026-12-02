@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {SectionList, StyleSheet, Text, View} from 'react-native';
+import type {SectionListData} from 'react-native';
 
 import type {Song} from '../types';
 import {useTheme} from '../theme/theme';
@@ -140,33 +141,55 @@ export function SongSectionList({
     return () => clearTimeout(timer);
   }, [active, activeSongId, grouped.length, reveal]);
 
+  // 行 / 段头 / 空态 / 容器的引用都稳定下来：切 tab 时页面重渲染一次，
+  // 但 SectionList 内部（以及它渲染的行）可以整个跳过，不跟着重算。
+  const renderRow = useCallback(
+    ({item, index}: {item: Song; index: number}) => renderItem(item, index),
+    [renderItem],
+  );
+  const renderSectionHeader = useCallback(
+    ({section}: {section: SectionListData<Song>}) => {
+      const {title, data} = section as Section;
+      return (
+        <View style={[styles.header, {backgroundColor: colors.background}]}>
+          <Text style={{color: colors.textDim, fontSize: fs(11), fontWeight: '700'}}>
+            {title}
+          </Text>
+          <Text style={{color: colors.textFaint, fontSize: fs(10)}}>
+            {data.length}
+          </Text>
+        </View>
+      );
+    },
+    [colors.background, colors.textDim, colors.textFaint, fs],
+  );
+  const listEmpty = useMemo(
+    () => (
+      <View style={styles.empty}>
+        <Text style={{color: colors.textDim, fontSize: fs(14)}}>
+          {emptyText ?? '这里还没有歌曲'}
+        </Text>
+      </View>
+    ),
+    [colors.textDim, emptyText, fs],
+  );
+  const containerStyle = useMemo(
+    () => [{paddingBottom: 24}, contentContainerStyle],
+    [contentContainerStyle],
+  );
+
   return (
     <View style={[styles.wrap, !revealed && styles.hidden]}>
       <SectionList
         ref={listRef}
         sections={grouped}
-        keyExtractor={item => item.id}
-        renderItem={({item, index}) => renderItem(item, index)}
+        keyExtractor={keyExtractor}
+        renderItem={renderRow}
         ListHeaderComponent={ListHeaderComponent}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={{color: colors.textDim, fontSize: fs(14)}}>
-              {emptyText ?? '这里还没有歌曲'}
-            </Text>
-          </View>
-        }
-        renderSectionHeader={({section}) => (
-          <View style={[styles.header, {backgroundColor: colors.background}]}>
-            <Text style={{color: colors.textDim, fontSize: fs(11), fontWeight: '700'}}>
-              {section.title}
-            </Text>
-            <Text style={{color: colors.textFaint, fontSize: fs(10)}}>
-              {section.data.length}
-            </Text>
-          </View>
-        )}
+        ListEmptyComponent={listEmpty}
+        renderSectionHeader={renderSectionHeader}
         stickySectionHeadersEnabled={false}
-        contentContainerStyle={[{paddingBottom: 24}, contentContainerStyle]}
+        contentContainerStyle={containerStyle}
         onEndReached={onEndReached}
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
@@ -176,6 +199,8 @@ export function SongSectionList({
     </View>
   );
 }
+
+const keyExtractor = (item: Song) => item.id;
 
 const styles = StyleSheet.create({
   wrap: {
