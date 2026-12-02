@@ -14,7 +14,7 @@ export function installGlobalErrorHandler(): void {
   }
   const previous = errorUtils.getGlobalHandler?.();
   errorUtils.setGlobalHandler((error, isFatal) => {
-    // eslint-disable-next-line no-console
+    // 全局兜底必须留下日志：这是最后一个能看到崩溃现场的地方
     console.error('[YWZPlayer] 未捕获异常', error, isFatal ? '(fatal)' : '');
     previous?.(error, isFatal);
   });

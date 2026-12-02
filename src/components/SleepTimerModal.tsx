@@ -32,12 +32,14 @@ export function formatMinutesLabel(minutes: number): string {
  * - 快捷：15 分钟 ~ 6 小时
  * - 自定义：按时、分选择（最多 6 小时，默认 1 小时）
  * - 开关：是否播放完关闭（播完当前歌曲后暂停，不再自动切歌）
+ * - 倒计时到点：本曲还在播时只置「待停」，播完再暂停（不打断本曲）
  */
 export function SleepTimerModal({
   visible,
   timer,
   remainingSec,
   stopAfterTrack,
+  stopPending,
   onSetMinutes,
   onSetStopAfterTrack,
   onClear,
@@ -47,12 +49,14 @@ export function SleepTimerModal({
   timer: SleepTimer | null;
   remainingSec: number | null;
   stopAfterTrack: boolean;
+  /** 倒计时已到点，正在等当前歌曲播完再暂停 */
+  stopPending: boolean;
   onSetMinutes: (minutes: number) => void;
   onSetStopAfterTrack: (enabled: boolean) => void;
   onClear: () => void;
   onClose: () => void;
 }) {
-  const {colors, fs, ss} = useTheme();
+  const {colors, fs} = useTheme();
   const [hours, setHours] = useState(1);
   const [minutes, setMinutes] = useState(0);
 
@@ -136,10 +140,10 @@ export function SleepTimerModal({
                 marginTop: 4,
                 marginBottom: 12,
               }}>
-              到点自动暂停；最多可设置 6 小时
+              到点后播完当前歌曲再暂停；最多可设置 6 小时
             </Text>
 
-            {timer || stopAfterTrack ? (
+            {timer || stopAfterTrack || stopPending ? (
               <View
                 style={[
                   styles.statusCard,
@@ -162,6 +166,16 @@ export function SleepTimerModal({
                       marginTop: timer ? 3 : 0,
                     }}>
                     已开启：播放完当前歌曲后关闭
+                  </Text>
+                ) : null}
+                {stopPending ? (
+                  <Text
+                    style={{
+                      color: colors.accent,
+                      fontSize: fs(12),
+                      marginTop: timer || stopAfterTrack ? 3 : 0,
+                    }}>
+                    定时已到点：播完当前歌曲后暂停
                   </Text>
                 ) : null}
               </View>
@@ -258,7 +272,7 @@ export function SleepTimerModal({
               />
             </View>
 
-            {timer ? (
+            {timer || stopPending ? (
               <Pressable
                 onPress={onClear}
                 style={({pressed}) => [

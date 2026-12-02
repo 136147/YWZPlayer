@@ -1,0 +1,46 @@
+# YWZPlayer 项目规则（给 AI 会话 / 新环境）
+
+React Native 0.85.3 + Hermes 的本地音乐播放器（Android，minSdk 24 / targetSdk 36）。
+详细打包规则见 `docs/PACKAGING.md`；本文件只列硬规则，**新对话必须遵守**。
+
+## 打包（最重要）
+
+1. **禁止执行 `android\gradlew.bat`、`./gradlew`。** wrapper 会联网下载 `gradle-8.14.1-all.zip`，
+   本机 Java 端 TLS 校验失败（`PKIX path building failed`），新对话必现。
+2. 打包统一用：
+
+   ```powershell
+   npm run apk        # release，默认 arm64-v8a，跳过 lint，不联网
+   npm run apk:all    # 三个 ABI + universal（发版用）
+   npm run apk:debug  # debug 包
+   ```
+
+   实现：`scripts/build-apk.ps1`。它直连本机已解压的 Gradle 8.14.1
+   （`D:\Android\gradle-8.14.5\gradle_cache\wrapper\dists\gradle-8.14.1-all\<hash>\gradle-8.14.1\bin\gradle.bat`），
+   参数固定 `--offline --parallel --build-cache`，默认 `-PreactNativeArchitectures=arm64-v8a`
+   并 `-x lintVitalRelease`。
+3. **脚本必须保存为 UTF-8 with BOM**，否则 Windows PowerShell 5.1 按 ANSI 读中文注释会报语法错误。
+4. 打包前先 bump 版本（见下），产物由脚本自动拷到仓库根目录，命名 `YWZPlayer-<version>-<abi>.apk`。
+5. 不要手动 `npx react-native bundle`；JS bundle 由 Gradle 的 `createBundleReleaseJsAndAssets` 生成。
+6. 新增原生依赖/改 native 代码：慢是正常的（CMake 重编），不要因此改用联网构建或删缓存。
+
+## 版本
+
+- 任何功能/修复改动后执行 `npm run version:bump`：末位 +1、到 10 进位，同步 `versionCode` 与 `package.json`。
+- 仓库根目录已有的 `YWZPlayer-2.1.3-*.apk` 是历史产物，新包不要复用同版本号。
+
+## 代码质量（提交前）
+
+```powershell
+npm run typecheck   # tsc --noEmit，必须 0 error
+npm run lint        # ESLint flat config，必须 0 error / 0 warning
+npm test            # Jest（7 套件 / 77 用例）
+```
+
+## 仓库约定
+
+- 源码在 `src/`；原生代码在 `android/app/src/main/java/com/ywzplayer/`；打包/签名配置在
+  `android/app/build.gradle` 与 `android/gradle.properties`（性能开关勿删）。
+- 工作区常有大量历史未提交改动，`git status` 不是干净的属正常，不要因此回滚别人的改动。
+- 修改播放/睡眠定时相关逻辑时注意：睡眠定时必须「播完当前歌曲再停」，见 `src/state/PlayerContext.tsx` 的
+  `sleepStopPending` 状态机。

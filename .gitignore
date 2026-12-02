@@ -11,6 +11,9 @@ android/build/
 android/.gradle/
 android/app/release/
 .gradle/
+# RN 的打包产物：由 bundleReleaseJsAndAssets 生成，绝不能入库
+# （以前它被提交进 git，release 构建一旦跳过打包就会把旧 JS 打进新包）
+android/app/src/main/assets/index.android.bundle
 *.apk
 *.aab
 *.hprof

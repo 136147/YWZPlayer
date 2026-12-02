@@ -3,7 +3,7 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
-import {usePlayer} from '../state/PlayerContext';
+import {usePlayer, usePlayerProgress} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
 import type {RootStackParamList} from '../navigation/types';
 import {Cover, IconImage} from './Common';
@@ -18,13 +18,13 @@ export function MiniPlayer() {
   const {
     currentSong,
     isPlaying,
-    positionMs,
-    durationMs,
     togglePlay,
     next,
     prev,
   } = usePlayer();
-  const {colors, fs} = useTheme();
+  // 进度单独订阅：MiniPlayer 常驻底栏，不能因为进度每 500ms 抖动就重渲染整个播放器状态
+  const {positionMs, durationMs} = usePlayerProgress();
+  const {colors, fs, isLandscape} = useTheme();
 
   if (!currentSong) {
     return null;
@@ -35,6 +35,8 @@ export function MiniPlayer() {
   return (
     <Pressable
       onPress={() => navigation.navigate('Player')}
+      accessibilityRole="button"
+      accessibilityLabel={`打开播放页：${currentSong.title}，${currentSong.artist}`}
       style={({pressed}) => [
         styles.container,
         {
@@ -50,50 +52,68 @@ export function MiniPlayer() {
           ]}
         />
       </View>
-      <View style={styles.content}>
-        <Cover uri={currentSong.albumArtUri} size={40} compact />
+      <View style={[styles.content, isLandscape && styles.contentLandscape]}>
+        <Cover uri={currentSong.albumArtUri} size={isLandscape ? 32 : 40} compact />
         <View style={styles.texts}>
           <Text
             numberOfLines={1}
-            style={{color: colors.text, fontSize: fs(14), fontWeight: '600'}}>
+            style={{color: colors.text, fontSize: fs(isLandscape ? 12.5 : 14), fontWeight: '600'}}>
             {currentSong.title}
           </Text>
           <Text
             numberOfLines={1}
-            style={{color: colors.textDim, fontSize: fs(11), marginTop: 2}}>
+            style={{
+              color: colors.textDim,
+              fontSize: fs(isLandscape ? 9.5 : 11),
+              marginTop: isLandscape ? 0 : 2,
+            }}>
             {currentSong.artist}
           </Text>
         </View>
         <Pressable
           hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="上一首"
           onPress={event => {
             event.stopPropagation?.();
             prev();
           }}
-          style={styles.control}>
-          <IconImage source={skipPrevIcon} size={24} color={colors.text} />
+          style={[styles.control, isLandscape && styles.controlLandscape]}>
+          <IconImage
+            source={skipPrevIcon}
+            size={isLandscape ? 20 : 24}
+            color={colors.text}
+          />
         </Pressable>
         <Pressable
           hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={isPlaying ? '暂停' : '播放'}
           onPress={event => {
             event.stopPropagation?.();
             togglePlay();
           }}
-          style={styles.control}>
+          style={[styles.control, isLandscape && styles.controlLandscape]}>
           <IconImage
             source={isPlaying ? pauseIcon : playArrowIcon}
-            size={26}
+            size={isLandscape ? 22 : 26}
             color={colors.accent}
           />
         </Pressable>
         <Pressable
           hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="下一首"
           onPress={event => {
             event.stopPropagation?.();
             next();
           }}
-          style={styles.control}>
-          <IconImage source={skipNextIcon} size={24} color={colors.text} />
+          style={[styles.control, isLandscape && styles.controlLandscape]}>
+          <IconImage
+            source={skipNextIcon}
+            size={isLandscape ? 20 : 24}
+            color={colors.text}
+          />
         </Pressable>
       </View>
     </Pressable>
@@ -117,6 +137,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
+  contentLandscape: {
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+  },
   texts: {
     flex: 1,
     marginLeft: 10,
@@ -125,5 +149,9 @@ const styles = StyleSheet.create({
   control: {
     paddingHorizontal: 8,
     paddingVertical: 4,
+  },
+  controlLandscape: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
   },
 });

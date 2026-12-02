@@ -43,6 +43,9 @@ function SongRowBase({
       onPress={onPress}
       onLongPress={onMore}
       delayLongPress={350}
+      accessibilityRole="button"
+      accessibilityLabel={`${song.title}，${song.artist}`}
+      accessibilityHint={onMore === undefined ? undefined : '长按查看更多操作'}
       // 量一次真实行高给 getItemLayout 用（行高依赖 fs() 缩放，不能写死）
       onLayout={event => reportSongRowHeight(event.nativeEvent.layout.height)}
       style={({pressed}) => [
@@ -125,7 +128,12 @@ function SongRowBase({
         {formatDurationFixed(song.durationMs)}
       </Text>
       {onToggleFavorite ? (
-        <Pressable onPress={onToggleFavorite} hitSlop={8} style={styles.action}>
+        <Pressable
+          onPress={onToggleFavorite}
+          hitSlop={8}
+          style={styles.action}
+          accessibilityRole="button"
+          accessibilityLabel={favorite ? '取消收藏' : '收藏'}>
           <IconImage
             source={favorite ? heartFilledIcon : heartOutlineIcon}
             size={20}
@@ -134,7 +142,12 @@ function SongRowBase({
         </Pressable>
       ) : null}
       {onMore ? (
-        <Pressable onPress={onMore} hitSlop={8} style={styles.action}>
+        <Pressable
+          onPress={onMore}
+          hitSlop={8}
+          style={styles.action}
+          accessibilityRole="button"
+          accessibilityLabel="更多操作">
           <IconImage source={moreHorizIcon} size={20} color={colors.textDim} />
         </Pressable>
       ) : null}

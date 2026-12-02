@@ -1,7 +1,36 @@
 import {useEffect, useRef} from 'react';
-import type {FlatList} from 'react-native';
 
 import type {Song} from '../types';
+import {decideLocate, isRegainingFocus} from '../utils/locate';
+
+/**
+ * 只需要「按 index 跳转」能力的列表接口：FlatList / FlashList 都满足。
+ * 用最小接口而不是具体组件类型，迁移列表实现（FlatList → FlashList）时
+ * 定位逻辑与调用方都不用改。
+ */
+export interface ScrollableIndexList {
+  scrollToIndex(params: {
+    index: number;
+    animated?: boolean;
+    viewPosition?: number;
+  }): void | Promise<void>;
+  scrollToOffset?(params: {offset: number; animated?: boolean}): void;
+}
+
+export interface AutoScrollOptions {
+  /** 定位完成后通知界面淡入显示。 */
+  onPositioned?: () => void;
+  /** 列表内容换了（比如搜索结果刷新）时重新定位一次。 */
+  resetKey?: string;
+  /**
+   * 页面当前是否可见 / 聚焦（默认 true）。
+   *
+   * 不可见时**不做定位、也不标记已定位**：bottom-tabs 的隐藏页、
+   * 被 Player 压住的 stack 页都还在挂载，但 scrollToIndex 对它们无效。
+   * 以前不判断这个，就把"其实没滚成"当成"已定位"，切回来再也不滚了。
+   */
+  active?: boolean;
+}
 
 /**
  * 进入 / 返回带播放列表的界面时，自动把「正在播放的那首歌」滚进视野。
@@ -21,17 +50,18 @@ import type {Song} from '../types';
  * 之后才叫界面显示，避免"先露出来、再自己跳过去"的观感。
  */
 export function useAutoScrollToCurrent<T extends {id: string}>(
-  listRef: React.RefObject<FlatList<T> | null>,
+  listRef: React.RefObject<ScrollableIndexList | null>,
   data: T[],
   currentSongId: string | undefined,
   viewPosition = 0.4,
-  options: {onPositioned?: () => void; resetKey?: string} = {},
+  options: AutoScrollOptions = {},
 ) {
-  const {onPositioned, resetKey} = options;
+  const {onPositioned, resetKey, active = true} = options;
   const dataRef = useRef(data);
   dataRef.current = data;
   const lastDoneRef = useRef<string | undefined>(undefined);
   const resetKeyRef = useRef(resetKey);
+  const prevActiveRef = useRef(active);
   const length = data.length;
 
   useEffect(() => {
@@ -40,24 +70,31 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
       resetKeyRef.current = resetKey;
       lastDoneRef.current = undefined;
     }
-    if (!currentSongId || lastDoneRef.current === currentSongId) {
-      onPositioned?.();
+    if (!active) {
+      // 不可见：不滚、不标记。等重新可见时 effect 会因为 active 变化再跑一次。
+      prevActiveRef.current = false;
       return;
     }
-    const list = dataRef.current;
-    const index = list.findIndex(song => song.id === currentSongId);
-    if (index < 0) {
-      // 曲库/搜索结果里还没有这首歌（数据可能稍后才到）：
-      // 先放行显示，但**不要**标记已定位，否则数据到了也不会再滚。
-      onPositioned?.();
+    if (isRegainingFocus(prevActiveRef.current, active)) {
+      // 隐藏期间 currentSong 可能已经换了，之前的"已定位"不能再算数
+      lastDoneRef.current = undefined;
+    }
+    prevActiveRef.current = true;
+
+    const decision = decideLocate({
+      data: dataRef.current,
+      currentSongId,
+      lastDoneId: lastDoneRef.current,
+    });
+    if (decision.kind !== 'scroll') {
+      // 没有在播的歌 / 这首歌已经定位过：直接放行显示。
+      // 列表里暂时没有这首歌时不标记，等数据到了（length 变化）再定位。
+      if (decision.kind === 'skip') {
+        onPositioned?.();
+      }
       return;
     }
-    if (index <= 1) {
-      // 前两行本来就在视野里，不需要滚，直接放行显示。
-      lastDoneRef.current = currentSongId;
-      onPositioned?.();
-      return;
-    }
+    const {index} = decision;
 
     lastDoneRef.current = currentSongId;
     const timers: ReturnType<typeof setTimeout>[] = [];
@@ -76,11 +113,11 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
     return () => {
       timers.forEach(clearTimeout);
     };
-  }, [currentSongId, length, listRef, viewPosition, onPositioned, resetKey]);
+  }, [active, currentSongId, length, listRef, viewPosition, onPositioned, resetKey]);
 }
 
 /**
- * FlatList 没有 getItemLayout 时 scrollToIndex 可能失败，用平均行高兜底再滚一次。
+ * 列表没有完整布局信息时 scrollToIndex 可能失败，用平均行高兜底再滚一次。
  *
  * 注意：失败回调里再调 scrollToIndex 如果仍失败会再次触发本回调，
  * 不设上限就会出现"连续闪动好几次"的现象（用户反馈）。这里按列表实例限制
@@ -88,8 +125,8 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
  */
 const failureState = new WeakMap<object, {count: number; at: number}>();
 
-export function makeScrollToIndexFailed<T>(
-  listRef: React.RefObject<FlatList<T> | null>,
+export function makeScrollToIndexFailed(
+  listRef: React.RefObject<ScrollableIndexList | null>,
   viewPosition = 0.4,
 ) {
   return (info: {index: number; averageItemLength: number}) => {
@@ -101,7 +138,7 @@ export function makeScrollToIndexFailed<T>(
     if (count > 2) {
       return;
     }
-    listRef.current?.scrollToOffset({
+    listRef.current?.scrollToOffset?.({
       offset: Math.max(0, info.averageItemLength * info.index),
       animated: false,
     });
@@ -114,3 +151,6 @@ export function makeScrollToIndexFailed<T>(
     }, 150);
   };
 }
+
+// 只用于类型标注，避免未使用告警
+export type {Song};

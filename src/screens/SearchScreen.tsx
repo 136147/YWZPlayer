@@ -5,9 +5,10 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {FlatList, StyleSheet, Text, TextInput, View} from 'react-native';
+import {StyleSheet, Text, TextInput, View} from 'react-native';
+import {FlashList, type FlashListRef} from '@shopify/flash-list';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {useNavigation} from '@react-navigation/native';
+import {useIsFocused, useNavigation} from '@react-navigation/native';
 
 import type {RootStackParamList} from '../navigation/types';
 import type {Song} from '../types';
@@ -18,10 +19,8 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EmptyState, Screen} from '../components/Common';
 import searchIcon from '../assets/icons/search.png';
 import {SongRow} from '../components/SongRow';
-import {useSongRowLayout} from '../components/rowMetrics';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {
-  makeScrollToIndexFailed,
   useAutoScrollToCurrent,
 } from '../components/useAutoScrollToCurrent';
 import {ActionSheetModal, PlaylistPickerModal} from '../components/Modals';
@@ -38,15 +37,15 @@ export function SearchScreen() {
     createPlaylist,
   } = useLibrary();
   const {playQueue, currentSong} = usePlayer();
-  const {colors, fs} = useTheme();
+  // 搜索是 tab：在首页播放时它不可见，定位要等切回搜索页再做
+  const isFocused = useIsFocused();
+  const {colors, fs, isLandscape} = useTheme();
   const insets = useSafeAreaInsets();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
   const [query, setQuery] = useState('');
   const [moreSong, setMoreSong] = useState<Song | null>(null);
   const [pickerSong, setPickerSong] = useState<Song | null>(null);
-  const listRef = useRef<FlatList<Song>>(null);
-  // 行高测量到之后才传 getItemLayout：定位不必逐行测量，滚动更稳
-  const {getItemLayout} = useSongRowLayout();
+  const listRef = useRef<FlashListRef<Song>>(null);
   // 过滤用「延迟值」：输入框按键立即回显，几千首的全量过滤落在低优先级渲染里
   const deferredQuery = useDeferredValue(query);
 
@@ -73,34 +72,65 @@ export function SearchScreen() {
   useAutoScrollToCurrent(listRef, results, currentSong?.id, 0.4, {
     onPositioned: revealResults,
     resetKey: deferredQuery,
+    active: isFocused,
   });
   const resultsRevealed = revealedFor === deferredQuery;
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <Text style={{color: colors.text, fontSize: fs(24), fontWeight: '900'}}>
-          搜索
-        </Text>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="歌名 / 艺术家 / 专辑 / 文件名"
-          placeholderTextColor={colors.textFaint}
-          autoCorrect={false}
-          style={[
-            styles.input,
-            {
-              color: colors.text,
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              fontSize: fs(14),
-            },
-          ]}
-        />
-        <Text style={{color: colors.textFaint, fontSize: fs(11), marginTop: 8}}>
-          找到 {results.length} 首
-        </Text>
+      <View style={[styles.header, isLandscape && styles.headerLandscape]}>
+        {isLandscape ? (
+          <View style={styles.landscapeRow}>
+            <Text style={{color: colors.text, fontSize: fs(18), fontWeight: '900'}}>
+              搜索
+            </Text>
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="歌名 / 艺术家 / 专辑 / 文件名"
+              placeholderTextColor={colors.textFaint}
+              autoCorrect={false}
+              style={[
+                styles.input,
+                styles.inputLandscape,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  fontSize: fs(13),
+                },
+              ]}
+            />
+            <Text style={{color: colors.textFaint, fontSize: fs(11), marginLeft: 10}}>
+              找到 {results.length} 首
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Text style={{color: colors.text, fontSize: fs(24), fontWeight: '900'}}>
+              搜索
+            </Text>
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="歌名 / 艺术家 / 专辑 / 文件名"
+              placeholderTextColor={colors.textFaint}
+              autoCorrect={false}
+              style={[
+                styles.input,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  fontSize: fs(14),
+                },
+              ]}
+            />
+            <Text style={{color: colors.textFaint, fontSize: fs(11), marginTop: 8}}>
+              找到 {results.length} 首
+            </Text>
+          </>
+        )}
       </View>
       {results.length === 0 ? (
         <EmptyState
@@ -114,11 +144,10 @@ export function SearchScreen() {
         />
       ) : (
         <View style={{flex: 1, opacity: resultsRevealed ? 1 : 0}}>
-          <FlatList
+          <FlashList
             ref={listRef}
             data={results}
             keyExtractor={item => item.id}
-            getItemLayout={getItemLayout}
             renderItem={({item, index}) => (
               // 与首页同一套行组件与「⋯」菜单能力（收藏 / 添加到歌单 / 打开播放页）
               <SongRow
@@ -138,7 +167,6 @@ export function SearchScreen() {
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}
-            onScrollToIndexFailed={makeScrollToIndexFailed(listRef)}
           />
           {indicator}
         </View>
@@ -197,8 +225,18 @@ export function SearchScreen() {
 const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 20,
-    paddingTop: 22,
+    // 顶部只留 2px：内容紧贴状态栏下方（用户要求「顶部到边缘隔开 2px 就行」）
+    paddingTop: 2,
     paddingBottom: 8,
+  },
+  headerLandscape: {
+    paddingHorizontal: 16,
+    paddingTop: 2,
+    paddingBottom: 4,
+  },
+  landscapeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   input: {
     marginTop: 12,
@@ -206,5 +244,12 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
     paddingVertical: 11,
+  },
+  inputLandscape: {
+    flex: 1,
+    marginTop: 0,
+    marginLeft: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
   },
 });

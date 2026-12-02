@@ -1,17 +1,36 @@
+const mockStore = new Map<string, string>();
+
 jest.mock('@react-native-async-storage/async-storage', () => ({
-  getItem: jest.fn(async () => null),
-  setItem: jest.fn(async () => undefined),
+  getItem: jest.fn(async (key: string) => mockStore.get(key) ?? null),
+  setItem: jest.fn(async (key: string, value: string) => {
+    mockStore.set(key, value);
+    return undefined;
+  }),
+  removeItem: jest.fn(async (key: string) => {
+    mockStore.delete(key);
+    return undefined;
+  }),
 }));
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
   addSongsToPlaylistRecord,
+  buildShardKeys,
+  chunkItems,
   createPlaylistRecord,
   DEFAULT_SETTINGS,
+  loadSongs,
   normalizeSongIds,
   removeSongFromPlaylistRecord,
   renamePlaylistRecord,
   sanitizePlaylists,
   sanitizeSettings,
+  saveSongs,
+  SCHEMA_VERSION,
+  SHARDED_KEYS,
+  SHARD_SIZE,
+  STORAGE_KEYS,
   sortSongs,
 } from '../src/services/storage';
 
@@ -22,6 +41,20 @@ const makePlaylist = (name = '测试') => ({
   createdAt: 1,
   updatedAt: 1,
 });
+
+const makeSong = (id: string) =>
+  ({
+    id,
+    title: `歌曲 ${id}`,
+    artist: '歌手',
+    album: '专辑',
+    path: `/music/${id}.mp3`,
+    ext: 'mp3',
+    durationMs: 180000,
+    size: 1024,
+    addedAt: 1,
+    track: 0,
+  }) as never;
 
 describe('normalizeSongIds', () => {
   it('去重、去空、过滤非字符串', () => {
@@ -126,5 +159,73 @@ describe('sortSongs', () => {
 
   it('按添加时间倒序', () => {
     expect(sortSongs(songs, 'added').map(song => song.id)).toEqual(['2', '3', '1']);
+  });
+});
+
+describe('chunkItems / buildShardKeys', () => {
+  it('按大小切片', () => {
+    expect(chunkItems([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+    expect(chunkItems([], 10)).toEqual([]);
+  });
+
+  it('非法 size 直接抛错，避免写出空分片', () => {
+    expect(() => chunkItems([1], 0)).toThrow();
+    expect(() => chunkItems([1], -1)).toThrow();
+    expect(() => chunkItems([1], Number.NaN)).toThrow();
+  });
+
+  it('分片键补零到 4 位', () => {
+    expect(buildShardKeys('ywzplayer:songs:shard:v2:', 2)).toEqual([
+      'ywzplayer:songs:shard:v2:0000',
+      'ywzplayer:songs:shard:v2:0001',
+    ]);
+    expect(buildShardKeys('p:', 0)).toEqual([]);
+  });
+});
+
+describe('曲库分片落盘', () => {
+  beforeEach(() => {
+    mockStore.clear();
+    jest.clearAllMocks();
+  });
+
+  it('写入后能原样读回（跨分片边界）', async () => {
+    const songs = Array.from({length: SHARD_SIZE + 5}, (_, i) => makeSong(`s${i}`));
+    const result = await saveSongs(songs);
+    expect(result.ok).toBe(true);
+    const index = JSON.parse(mockStore.get(SHARDED_KEYS.songsIndex) ?? '{}');
+    expect(index.v).toBe(SCHEMA_VERSION);
+    expect(index.count).toBe(2);
+    const loaded = await loadSongs();
+    expect(loaded).toHaveLength(SHARD_SIZE + 5);
+    expect(loaded[SHARD_SIZE + 4]).toMatchObject({id: `s${SHARD_SIZE + 4}`});
+  });
+
+  it('老版本单键自动迁移成分片，并删除老键', async () => {
+    mockStore.set(
+      STORAGE_KEYS.songs,
+      JSON.stringify([makeSong('a'), makeSong('b')]),
+    );
+    const loaded = await loadSongs();
+    expect(loaded.map(song => song.id)).toEqual(['a', 'b']);
+    expect(mockStore.has(STORAGE_KEYS.songs)).toBe(false);
+    expect(mockStore.has(SHARDED_KEYS.songsShard + '0000')).toBe(true);
+    expect(JSON.parse(mockStore.get(SHARDED_KEYS.songsIndex) ?? '{}').count).toBe(1);
+  });
+
+  it('分片数变少时清理多余分片', async () => {
+    await saveSongs(Array.from({length: SHARD_SIZE + 1}, (_, i) => makeSong(`s${i}`)));
+    expect(mockStore.has(SHARDED_KEYS.songsShard + '0001')).toBe(true);
+    await saveSongs([makeSong('only')]);
+    expect(mockStore.has(SHARDED_KEYS.songsShard + '0001')).toBe(false);
+  });
+
+  it('写入失败返回 ok:false 并带错误文本', async () => {
+    (AsyncStorage.setItem as unknown as jest.Mock).mockRejectedValueOnce(
+      new Error('quota exceeded'),
+    );
+    const result = await saveSongs([makeSong('x')]);
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('quota exceeded');
   });
 });

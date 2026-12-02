@@ -17,7 +17,7 @@ import {ActionSheetModal, NamePromptModal} from '../components/Modals';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Tabs'>;
 
-export function PlaylistsScreen({navigation}: any) {
+export function PlaylistsScreen({navigation}: Props) {
   const {
     playlists,
     createPlaylist,
@@ -43,10 +43,10 @@ export function PlaylistsScreen({navigation}: any) {
             {backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1},
           ]}>
           <View style={{flexDirection: 'row', alignItems: 'center'}}>
-            <IconImage source={addIcon} size={18} color="#1A1A1A" />
+            <IconImage source={addIcon} size={18} color={colors.onAccent} />
             <Text
               style={{
-                color: '#1A1A1A',
+                color: colors.onAccent,
                 fontWeight: '800',
                 fontSize: fs(13),
                 marginLeft: 4,
@@ -69,7 +69,7 @@ export function PlaylistsScreen({navigation}: any) {
         <FlatList
           data={playlists}
           keyExtractor={item => item.id}
-          contentContainerStyle={{paddingBottom: 24 + insets.bottom, paddingTop: 6}}
+          contentContainerStyle={{paddingBottom: 24 + insets.bottom, paddingTop: 2}}
           renderItem={({item}) => (
             <Pressable
               onPress={() =>
@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 22,
+    paddingTop: 2,
     paddingBottom: 8,
   },
   newButton: {

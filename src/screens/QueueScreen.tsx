@@ -1,14 +1,15 @@
 import React, {useMemo, useRef, useState} from 'react';
 import {
   Alert,
-  FlatList,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import {FlashList, type FlashListRef} from '@shopify/flash-list';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {useIsFocused} from '@react-navigation/native';
 
 import type {Song} from '../types';
 import type {RootStackParamList} from '../navigation/types';
@@ -24,7 +25,6 @@ import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {ActionSheetModal} from '../components/Modals';
 import {
-  makeScrollToIndexFailed,
   useAutoScrollToCurrent,
 } from '../components/useAutoScrollToCurrent';
 
@@ -52,7 +52,7 @@ export function QueueScreen({navigation}: Props) {
   const [selected, setSelected] = useState<Song | null>(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const listRef = useRef<FlatList<QueueRow>>(null);
+  const listRef = useRef<FlashListRef<QueueRow>>(null);
 
   const keyword = query.trim().toLowerCase();
   const rows = useMemo<QueueRow[]>(() => {
@@ -67,7 +67,8 @@ export function QueueScreen({navigation}: Props) {
     );
   }, [queue, keyword]);
 
-  useAutoScrollToCurrent(listRef, rows, currentSong?.id);
+  const isFocused = useIsFocused();
+  useAutoScrollToCurrent(listRef, rows, currentSong?.id, 0.4, {active: isFocused});
 
   const confirmClear = () => {
     Alert.alert(
@@ -156,7 +157,7 @@ export function QueueScreen({navigation}: Props) {
         />
       ) : (
         <View style={{flex: 1}}>
-          <FlatList
+          <FlashList
             ref={listRef}
             data={rows}
             keyExtractor={row => `${row.song.id}-${row.index}`}
@@ -178,7 +179,6 @@ export function QueueScreen({navigation}: Props) {
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}
-            onScrollToIndexFailed={makeScrollToIndexFailed(listRef)}
             ListEmptyComponent={
               <EmptyState
                 icon={searchIcon}
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
-    paddingTop: 6,
+    paddingTop: 2,
     paddingBottom: 6,
   },
   clearButton: {

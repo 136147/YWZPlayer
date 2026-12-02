@@ -3,7 +3,7 @@ import {ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import type {LyricLine, Song} from '../types';
 import {useTheme} from '../theme/theme';
-import {readLyricsFile} from '../services/scanner';
+import {findSiblingLyrics, readLyricsFile} from '../services/scanner';
 import {emptyLyricsHint, findActiveLyricIndex, parseLrc} from '../utils/lrc';
 
 export function useSongLyrics(song: Song | null, offsetMs = 0) {
@@ -15,17 +15,33 @@ export function useSongLyrics(song: Song | null, offsetMs = 0) {
     let alive = true;
     setLines([]);
     setEncoding('');
-    if (!song || !song.lrcPath || !song.hasLyrics) {
+    if (!song) {
       return;
     }
     setLoading(true);
-    readLyricsFile(song.lrcPath)
-      .then(result => {
+    // 扫描结果可能过期：每次切到这首歌都重新探测同目录 .lrc，找到再读。
+    const resolvePath = async (): Promise<string | null> => {
+      if (song.hasLyrics && song.lrcPath) {
+        return song.lrcPath;
+      }
+      return findSiblingLyrics(song.path);
+    };
+    resolvePath()
+      .then(lrcPath => {
         if (!alive) {
           return;
         }
-        setLines(parseLrc(result.content, offsetMs));
-        setEncoding(result.encoding);
+        if (!lrcPath) {
+          setLoading(false);
+          return;
+        }
+        return readLyricsFile(lrcPath).then(result => {
+          if (!alive) {
+            return;
+          }
+          setLines(parseLrc(result.content, offsetMs));
+          setEncoding(result.encoding);
+        });
       })
       .catch(() => {
         if (alive) {
@@ -83,25 +99,6 @@ export function LyricsView({
 
   if (!song) {
     return null;
-  }
-  if (!song.hasLyrics) {
-    return (
-      <View style={styles.center}>
-        <Text style={{color: colors.textFaint, fontSize: fs(13)}}>
-          {emptyLyricsHint(false)}
-        </Text>
-        <Text
-          style={{
-            color: colors.textFaint,
-            fontSize: fs(11),
-            marginTop: 8,
-            textAlign: 'center',
-            lineHeight: fs(17),
-          }}>
-          把同名 .lrc 文件放在歌曲同目录即可自动显示；\n读取歌词需要「所有文件访问」权限。
-        </Text>
-      </View>
-    );
   }
   if (loading) {
     return (

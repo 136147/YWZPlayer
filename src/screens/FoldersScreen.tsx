@@ -83,7 +83,7 @@ const DirRow = React.memo(function DirRow({dir, onToggle}: DirRowProps) {
  * - 被启发式判定为录音的目录会打「疑似录音」标记，手动打开收录即可强制收录（覆盖启发式）。
  */
 export function FoldersScreen({navigation}: Props) {
-  const {colors, fs, ss} = useTheme();
+  const {colors, fs} = useTheme();
   const insets = useSafeAreaInsets();
   const {dirs, settings, updateSettings, setDirEnabled, scanning, scanLibrary} =
     useLibrary();
@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingTop: 8,
+    paddingTop: 2,
     paddingBottom: 10,
   },
   back: {

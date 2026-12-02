@@ -1,0 +1,21 @@
+# YWZPlayer 冒烟流程（Maestro）
+#
+# 用法（需先安装 Maestro 并连上设备/模拟器）：
+#   maestro test .maestro/smoke.yaml
+#
+# 说明：本流程只覆盖「能启动、能切页、能搜索」的最小闭环，用于每次发版前的手动冒烟；
+# 歌词/扫描/通知等依赖本地音频文件的行为需要真机预置音频后再补专用 flow。
+appId: com.ywzplayer
+---
+- launchApp:
+    clearState: false
+- waitForAnimationToEnd:
+    timeout: 15000
+# 启动闸门结束后应停在首页
+- assertVisible: "首页"
+- assertVisible: "搜索"
+- tapOn: "搜索"
+- assertVisible: "找到"
+- inputText: "a"
+- tapOn: "首页"
+- assertVisible: "首页"

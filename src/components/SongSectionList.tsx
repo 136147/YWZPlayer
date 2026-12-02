@@ -4,6 +4,7 @@ import {SectionList, StyleSheet, Text, View} from 'react-native';
 import type {Song} from '../types';
 import {useTheme} from '../theme/theme';
 import {useScrollIndicator} from './ScrollIndicator';
+import {isRegainingFocus} from '../utils/locate';
 
 interface Section {
   title: string;
@@ -19,6 +20,7 @@ export function SongSectionList({
   sections,
   onEndReached,
   activeSongId,
+  active = true,
 }: {
   songs?: Song[];
   renderItem: (song: Song, index: number) => React.ReactElement;
@@ -29,6 +31,8 @@ export function SongSectionList({
   onEndReached?: () => void;
   /** 当前播放歌曲：按艺术家分组时也要能定位过去。 */
   activeSongId?: string;
+  /** 页面是否可见/聚焦：不可见时不定位、也不标记已定位（切回来会重新定位）。 */
+  active?: boolean;
 }) {
   const {colors, fs} = useTheme();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
@@ -58,6 +62,8 @@ export function SongSectionList({
   groupedRef.current = grouped;
   // 同一首歌只定位一次
   const lastScrolledIdRef = useRef<string | undefined>(undefined);
+  // 页面是否刚刚重新可见（用于清掉"已定位"重新滚一次）
+  const prevActiveRef = useRef(active);
 
   // 首次定位完成前先把列表藏起来（opacity 0，仍参与布局），
   // 用户不会看到"列表自己滚过去"，只会看到一个已经在正确位置的列表。
@@ -65,6 +71,15 @@ export function SongSectionList({
   const reveal = useCallback(() => setRevealed(true), []);
 
   useEffect(() => {
+    if (!active) {
+      // 不可见时 scrollToLocation 无效：不滚、不标记，等重新可见再定位
+      prevActiveRef.current = false;
+      return;
+    }
+    if (isRegainingFocus(prevActiveRef.current, active)) {
+      lastScrolledIdRef.current = undefined;
+    }
+    prevActiveRef.current = true;
     if (!activeSongId || lastScrolledIdRef.current === activeSongId) {
       reveal();
       return;
@@ -80,7 +95,7 @@ export function SongSectionList({
         break;
       }
     }
-    if (sectionIndex < 0 || (sectionIndex === 0 && itemIndex <= 1)) {
+    if (sectionIndex < 0) {
       lastScrolledIdRef.current = activeSongId;
       reveal();
       return;
@@ -123,7 +138,7 @@ export function SongSectionList({
 
     const timer = setTimeout(() => tryScroll(0), 60);
     return () => clearTimeout(timer);
-  }, [activeSongId, grouped.length, reveal]);
+  }, [active, activeSongId, grouped.length, reveal]);
 
   return (
     <View style={[styles.wrap, !revealed && styles.hidden]}>

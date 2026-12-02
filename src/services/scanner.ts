@@ -1,10 +1,11 @@
-import {NativeModules, PermissionsAndroid, Platform} from 'react-native';
+import {DeviceEventEmitter, NativeModules, PermissionsAndroid, Platform} from 'react-native';
 
 import type {
   AppInfo,
   OrientationMode,
   PermissionStatus,
   ScanResult,
+  Song,
 } from '../types';
 import {MIN_DURATION_MS} from '../utils/format';
 
@@ -18,6 +19,10 @@ interface MusicScannerNative {
   readTextFile(path: string): Promise<{content: string; encoding: string}>;
   setOrientation(mode: OrientationMode): Promise<boolean>;
   getAppInfo(): Promise<AppInfo>;
+  /** 同步「是否停留在首页级」给原生返回键逻辑（两次退出由 MainActivity 消费） */
+  setAtRoot(isRoot: boolean): void;
+  /** 探测歌曲同目录下是否存在同名 .lrc，返回绝对路径或 null */
+  findLyrics(songPath: string): Promise<string | null>;
 }
 
 const nativeScanner: MusicScannerNative | undefined = (
@@ -92,11 +97,46 @@ export async function scanLocalAudio(
   return scanner.scanAudio({minDurationMs, detectLyrics: true});
 }
 
+/**
+ * 订阅扫描分批事件（原生每 200 首回调一次）。
+ * 返回取消订阅函数；扫描结束时调用它，避免事件堆积。
+ */
+export function subscribeScanBatches(
+  listener: (songs: Song[]) => void,
+): () => void {
+  const subscription = DeviceEventEmitter.addListener(
+    'MusicScanBatch',
+    (event?: {songs?: Song[]}) => {
+      if (event && Array.isArray(event.songs)) {
+        listener(event.songs);
+      }
+    },
+  );
+  return () => subscription.remove();
+}
+
 export async function readLyricsFile(
   path: string,
 ): Promise<{content: string; encoding: string}> {
   const scanner = requireScanner();
   return scanner.readTextFile(path);
+}
+
+/**
+ * 现场探测歌曲同目录下是否有同名 .lrc（大小写不敏感）。
+ * 用于播放页/歌词页进入时重新确认歌词，兼容扫描之后才放入歌词文件的场景。
+ * 模块不可用（Jest/未编译宿主）时返回 null。
+ */
+export async function findSiblingLyrics(songPath: string): Promise<string | null> {
+  if (!nativeScanner) {
+    return null;
+  }
+  try {
+    return await nativeScanner.findLyrics(songPath);
+  } catch (error) {
+    console.warn('[YWZPlayer] 探测同目录歌词失败', error);
+    return null;
+  }
 }
 
 export async function applyOrientation(mode: OrientationMode): Promise<void> {
@@ -107,6 +147,22 @@ export async function applyOrientation(mode: OrientationMode): Promise<void> {
     await nativeScanner.setOrientation(mode);
   } catch (error) {
     console.warn('[YWZPlayer] 设置屏幕方向失败', error);
+  }
+}
+
+/**
+ * 把「当前是否在首页级」同步给原生返回键逻辑：
+ * 原生只在首页级消费返回键（2 秒内连按两次退出），其余交回 JS。
+ * 模块不可用（如 Jest）时静默跳过。
+ */
+export function setNativeBackRoot(isRoot: boolean): void {
+  if (!nativeScanner) {
+    return;
+  }
+  try {
+    nativeScanner.setAtRoot(isRoot);
+  } catch (error) {
+    console.warn('[YWZPlayer] 同步返回键根级状态失败', error);
   }
 }
 

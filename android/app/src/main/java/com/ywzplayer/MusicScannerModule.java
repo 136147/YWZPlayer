@@ -36,6 +36,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +55,40 @@ import java.util.Set;
 public class MusicScannerModule extends ReactContextBaseJavaModule {
 
     public static final String NAME = "MusicScanner";
+
+    /** 扫描分批事件：每 200 首向 JS 推一次，减少桥接层一次性大对象分配 */
+    private static final int SCAN_BATCH_SIZE = 200;
+    private static final String SCAN_BATCH_EVENT = "MusicScanBatch";
+
+    /**
+     * 当前是否停留在首页级（Tabs 根）。返回键的"两次退出"由 MainActivity 原生消费，
+     * JS 在路由变化时通过 setAtRoot 同步；默认 true，避免启动瞬间按键无人处理。
+     */
+    private static volatile boolean atRootTab = true;
+
+    public static boolean isAtRootTab() {
+        return atRootTab;
+    }
+
+    @ReactMethod
+    public void setAtRoot(boolean isRoot) {
+        atRootTab = isRoot;
+    }
+
+    /**
+     * 探测某首歌同目录下是否存在同名 .lrc（大小写不敏感）。
+     * 播放页/歌词页每次进入时调用，兼容「扫描之后才把歌词放进目录」的场景。
+     * resolve 值：文件绝对路径字符串，或 null。
+     */
+    @ReactMethod
+    public void findLyrics(String songPath, Promise promise) {
+        try {
+            File lrc = findSidecarLrc(songPath, new HashMap<>());
+            promise.resolve(lrc == null ? null : lrc.getAbsolutePath());
+        } catch (Exception e) {
+            promise.reject("FIND_LYRICS_FAILED", e);
+        }
+    }
 
     /** ExoPlayer/Android 可解码的主流音频容器（不含视频容器） */
     private static final Set<String> SUPPORTED_EXT = new HashSet<>(Arrays.asList(
@@ -131,18 +166,6 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
     // 扫描
     // ---------------------------------------------------------------------
 
-    /** 当前是否停在根 Tab（首页）。由 JS 的 backHandling 同步，供 MainActivity 做两次返回退出。 */
-    private static volatile boolean atRootTab = false;
-
-    public static boolean isAtRootTab() {
-        return atRootTab;
-    }
-
-    @ReactMethod
-    public void setAtRootTab(boolean atRoot) {
-        atRootTab = atRoot;
-    }
-
     @ReactMethod
     public void scanAudio(ReadableMap options, Promise promise) {
         // 扫描要逐个文件读标签/歌词（几千个文件），绝不能占住原生模块队列线程，
@@ -176,6 +199,10 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
         int skippedUnsupported = 0;
         int skippedVideo = 0;
         int skippedEmpty = 0;
+        // 目录级 lrc 索引缓存：一张专辑几十首歌同目录时只 listFiles 一次。
+        Map<String, File[]> lrcDirCache = new HashMap<>();
+        // 分批推送缓冲区
+        WritableArray batch = Arguments.createArray();
 
         ContentResolver resolver = getReactApplicationContext().getContentResolver();
         String[] projection = {
@@ -295,7 +322,7 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
                 fixFromFileName(path, song);
 
                 if (detectLyrics) {
-                    File lrc = findSidecarLrc(path);
+                    File lrc = findSidecarLrc(path, lrcDirCache);
                     if (lrc != null) {
                         song.putBoolean("hasLyrics", true);
                         song.putString("lrcPath", lrc.getAbsolutePath());
@@ -304,6 +331,11 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
                     }
                 }
                 songs.pushMap(song);
+                batch.pushMap(song);
+                if (batch.size() >= SCAN_BATCH_SIZE) {
+                    emitBatch(batch);
+                    batch = Arguments.createArray();
+                }
             }
         } catch (Exception e) {
             promise.reject("SCAN_READ_FAILED", e);
@@ -313,6 +345,10 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
                 cursor.close();
             } catch (Exception ignored) {
             }
+        }
+
+        if (batch.size() > 0) {
+            emitBatch(batch);
         }
 
         WritableMap stats = Arguments.createMap();
@@ -328,6 +364,17 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
         result.putArray("songs", songs);
         result.putMap("stats", stats);
         promise.resolve(result);
+    }
+
+    /** 把一批歌曲推给 JS；监听方不存在时安静忽略。 */
+    private void emitBatch(WritableArray batch) {
+        try {
+            WritableMap payload = Arguments.createMap();
+            payload.putArray("songs", batch);
+            getReactApplicationContext().emitDeviceEvent(SCAN_BATCH_EVENT, payload);
+        } catch (Exception ignored) {
+            // JS 侧尚未订阅或已卸载时忽略
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -536,8 +583,13 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
         return dot > 0 ? name.substring(0, dot) : name;
     }
 
-    /** 同目录同名 .lrc（大小写不敏感）；无「所有文件访问」时 listFiles 会返回 null，安全降级。 */
-    private static File findSidecarLrc(String songPath) {
+    /**
+     * 同目录同名 .lrc（大小写不敏感）；无「所有文件访问」时 listFiles 会返回 null，安全降级。
+     *
+     * dirCache 按目录缓存 listFiles 结果：此前每首歌都要把整个目录列一遍，
+     * 一张专辑几十首歌就是几十次同目录遍历（大目录下扫描明显变慢）。
+     */
+    private static File findSidecarLrc(String songPath, Map<String, File[]> dirCache) {
         try {
             File song = new File(songPath);
             File dir = song.getParentFile();
@@ -549,9 +601,11 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
             if (direct.isFile() && direct.canRead()) {
                 return direct;
             }
-            File[] siblings = dir.listFiles();
+            String dirKey = dir.getAbsolutePath();
+            File[] siblings = dirCache.get(dirKey);
             if (siblings == null) {
-                return null;
+                siblings = dir.listFiles();
+                dirCache.put(dirKey, siblings == null ? new File[0] : siblings);
             }
             String target = (base + ".lrc").toLowerCase(Locale.ROOT);
             for (File sibling : siblings) {

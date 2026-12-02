@@ -1,6 +1,8 @@
 import React, {useMemo, useRef, useState} from 'react';
-import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {FlashList, type FlashListRef} from '@shopify/flash-list';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {useIsFocused} from '@react-navigation/native';
 
 import type {Song} from '../types';
 import type {RootStackParamList} from '../navigation/types';
@@ -16,7 +18,6 @@ import {EmptyState, IconButton, Screen} from '../components/Common';
 import {SongRow} from '../components/SongRow';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {
-  makeScrollToIndexFailed,
   useAutoScrollToCurrent,
 } from '../components/useAutoScrollToCurrent';
 import {ActionSheetModal} from '../components/Modals';
@@ -40,8 +41,9 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
 
   const playlist = playlists.find(item => item.id === playlistId);
   const songs = useMemo(() => songsOfPlaylist(playlistId), [playlistId, songsOfPlaylist]);
-  const listRef = useRef<FlatList<Song>>(null);
-  useAutoScrollToCurrent(listRef, songs, currentSong?.id);
+  const listRef = useRef<FlashListRef<Song>>(null);
+  const isFocused = useIsFocused();
+  useAutoScrollToCurrent(listRef, songs, currentSong?.id, 0.4, {active: isFocused});
 
   if (!playlist) {
     return (
@@ -78,7 +80,7 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
               styles.playAll,
               {backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1},
             ]}>
-            <Text style={{color: '#1A1A1A', fontWeight: '800', fontSize: fs(12)}}>
+            <Text style={{color: colors.onAccent, fontWeight: '800', fontSize: fs(12)}}>
               ▶ 播放全部
             </Text>
           </Pressable>
@@ -93,7 +95,7 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
         />
       ) : (
         <View style={{flex: 1}}>
-          <FlatList
+          <FlashList
             ref={listRef}
             data={songs}
             keyExtractor={item => item.id}
@@ -116,7 +118,6 @@ export function PlaylistDetailScreen({navigation, route}: Props) {
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}
-            onScrollToIndexFailed={makeScrollToIndexFailed(listRef)}
           />
           {indicator}
         </View>
@@ -147,7 +148,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
-    paddingTop: 6,
+    paddingTop: 2,
     paddingBottom: 6,
   },
   playAll: {

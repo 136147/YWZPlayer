@@ -16,11 +16,15 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+
+// MediaSession 兼容层仍以 android.support.v4.media 包名发布在 androidx.media:media
+// 的 aar 里（未被搬进 androidx.media.session），因此直接引用这些类即可，
+// 不需要 jetifier；后续迁移 Media3 的 MediaSession 需要真正的 Player 实例，另行立项。
+import androidx.core.app.NotificationCompat;
+import androidx.core.graphics.drawable.IconCompat;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
-
-import androidx.core.app.NotificationCompat;
 
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
@@ -249,17 +253,31 @@ public class MediaNotificationService extends Service {
             builder.setLargeIcon(artworkBitmap(artwork));
         }
 
-        builder.addAction(android.R.drawable.ic_media_previous, "上一首",
-                MediaNotificationReceiver.pending(this, MediaNotificationReceiver.ACTION_PREV, 10));
+        // 用自带的矢量图标，而不是 android.R.drawable 里的位图：
+        // 部分厂商（VIVO 等）会放大通知栏按钮，位图会糊成一片；矢量图标任意密度都清晰。
+        builder.addAction(new NotificationCompat.Action.Builder(
+                IconCompat.createWithResource(this, R.drawable.ic_notif_prev),
+                "上一首",
+                MediaNotificationReceiver.pending(this, MediaNotificationReceiver.ACTION_PREV, 10))
+                .build());
         if (playing) {
-            builder.addAction(android.R.drawable.ic_media_pause, "暂停",
-                    MediaNotificationReceiver.pending(this, MediaNotificationReceiver.ACTION_PAUSE, 11));
+            builder.addAction(new NotificationCompat.Action.Builder(
+                    IconCompat.createWithResource(this, R.drawable.ic_notif_pause),
+                    "暂停",
+                    MediaNotificationReceiver.pending(this, MediaNotificationReceiver.ACTION_PAUSE, 11))
+                    .build());
         } else {
-            builder.addAction(android.R.drawable.ic_media_play, "播放",
-                    MediaNotificationReceiver.pending(this, MediaNotificationReceiver.ACTION_PLAY, 12));
+            builder.addAction(new NotificationCompat.Action.Builder(
+                    IconCompat.createWithResource(this, R.drawable.ic_notif_play),
+                    "播放",
+                    MediaNotificationReceiver.pending(this, MediaNotificationReceiver.ACTION_PLAY, 12))
+                    .build());
         }
-        builder.addAction(android.R.drawable.ic_media_next, "下一首",
-                MediaNotificationReceiver.pending(this, MediaNotificationReceiver.ACTION_NEXT, 13));
+        builder.addAction(new NotificationCompat.Action.Builder(
+                IconCompat.createWithResource(this, R.drawable.ic_notif_next),
+                "下一首",
+                MediaNotificationReceiver.pending(this, MediaNotificationReceiver.ACTION_NEXT, 13))
+                .build());
 
         return builder.build();
     }

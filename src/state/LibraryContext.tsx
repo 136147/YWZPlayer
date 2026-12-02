@@ -45,6 +45,7 @@ import {
   openAllFilesSettings as openAllFilesSettingsNative,
   requestAudioPermission,
   scanLocalAudio,
+  subscribeScanBatches,
 } from '../services/scanner';
 
 interface LibraryContextValue {
@@ -57,6 +58,8 @@ interface LibraryContextValue {
   scanStats: ScanResult['stats'] | null;
   scanning: boolean;
   scanError: string | null;
+  /** 曲库落盘失败时给用户看的提示（不再静默丢数据） */
+  storageError: string | null;
   audioPermission: boolean;
   favoriteSet: ReadonlySet<string>;
   songById: ReadonlyMap<string, Song>;
@@ -92,6 +95,7 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
   const [scanStats, setScanStats] = useState<ScanResult['stats'] | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState<string | null>(null);
   const [audioPermission, setAudioPermission] = useState(false);
   const [dirs, setDirs] = useState<LibraryDir[]>([]);
 
@@ -160,7 +164,17 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       return;
     }
     const timer = setTimeout(() => {
-      saveSongs(songs);
+      saveSongs(songs)
+        .then(result => {
+          setStorageError(
+            result.ok
+              ? null
+              : `曲库保存失败：${result.error ?? '未知错误'}（本次改动重启后可能丢失）`,
+          );
+        })
+        .catch((error: unknown) => {
+          setStorageError(`曲库保存失败：${String(error)}`);
+        });
     }, 800);
     return () => clearTimeout(timer);
   }, [songs]);
@@ -207,6 +221,18 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
   const scanLibrary = useCallback(async () => {
     setScanning(true);
     setScanError(null);
+    // 扫描分批到达时就增量落盘：扫到一半被杀/退出，下次启动仍有可用曲库
+    const partial: Song[] = [];
+    let batchCount = 0;
+    const unsubscribeBatches = subscribeScanBatches(batchSongs => {
+      partial.push(...batchSongs);
+      batchCount += 1;
+      if (batchCount % 10 === 0) {
+        saveSongs(filterScannedSongs(partial, settingsRef.current)).catch(
+          () => undefined,
+        );
+      }
+    });
     try {
       const granted = await getPermissionStatus();
       if (!granted.audio) {
@@ -220,7 +246,15 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       const latest = settingsRef.current;
       // 原始结果留存：文件夹开关 / 「自动排除录音」切换时即时重算，不必重新扫盘
       rawSongsRef.current = result.songs;
-      saveRawSongs(result.songs);
+      saveRawSongs(result.songs)
+        .then(saveResult => {
+          if (!saveResult.ok) {
+            setStorageError(
+              `扫描结果保存失败：${saveResult.error ?? '未知错误'}（重启后需重新扫描）`,
+            );
+          }
+        })
+        .catch(() => undefined);
       const scannedDirs = collectDirs(result.songs, latest);
       setDirs(scannedDirs);
       setSongs(previous => {
@@ -239,6 +273,7 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
         error instanceof Error ? error.message : '扫描本地音频失败';
       setScanError(message);
     } finally {
+      unsubscribeBatches();
       setScanning(false);
     }
   }, []);
@@ -407,6 +442,7 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       scanStats,
       scanning,
       scanError,
+      storageError,
       audioPermission,
       favoriteSet,
       songById,
@@ -437,6 +473,7 @@ export function LibraryProvider({children}: {children: React.ReactNode}) {
       scanStats,
       scanning,
       scanError,
+      storageError,
       audioPermission,
       favoriteSet,
       songById,

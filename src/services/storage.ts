@@ -8,6 +8,7 @@ import type {
   ThemeName,
 } from '../types';
 import type {LibraryDir} from '../utils/libraryFilter';
+import {loadSongsFromDb, saveSongsToDb} from './songDb';
 
 export const STORAGE_KEYS = {
   songs: 'ywzplayer:songs:v1',
@@ -20,8 +21,26 @@ export const STORAGE_KEYS = {
   rawSongs: 'ywzplayer:rawsongs:v1',
 } as const;
 
+/** 曲库落盘结构版本：2 = 分片 + {v, data} 信封；1 = 老版本单键裸数组 */
+export const SCHEMA_VERSION = 2;
+
+/** 每个分片最多多少首歌。300 首约 150–300KB JSON，远低于 AsyncStorage 单值上限 */
+export const SHARD_SIZE = 300;
+
+/**
+ * 曲库分片键。老版本单键（STORAGE_KEYS.songs / rawSongs）保留，仅用于读取迁移，
+ * 迁移成功后会被删除，避免同一份曲库占两份存储。
+ */
+export const SHARDED_KEYS = {
+  songsIndex: 'ywzplayer:songs:index:v2',
+  songsShard: 'ywzplayer:songs:shard:v2:',
+  rawSongsIndex: 'ywzplayer:songs:raw:index:v2',
+  rawSongsShard: 'ywzplayer:songs:raw:shard:v2:',
+} as const;
+
 export const DEFAULT_SETTINGS: Settings = {
   resumeLastPlayback: true,
+  quickLyricsJump: true,
   lyricOffsetMs: 0,
   orientation: 'auto',
   sort: 'title',
@@ -91,6 +110,10 @@ export function sanitizeSettings(raw: unknown): Settings {
       typeof input.resumeLastPlayback === 'boolean'
         ? input.resumeLastPlayback
         : DEFAULT_SETTINGS.resumeLastPlayback,
+    quickLyricsJump:
+      typeof input.quickLyricsJump === 'boolean'
+        ? input.quickLyricsJump
+        : DEFAULT_SETTINGS.quickLyricsJump,
     lyricOffsetMs: Math.min(3000, Math.max(-3000, offset)),
     orientation,
     sort,
@@ -252,6 +275,16 @@ export function sortSongs(songs: ReadonlyArray<Song>, sort: Settings['sort']): S
     .map(item => item.song);
 }
 
+export interface SaveResult {
+  ok: boolean;
+  /** 失败原因；直接展示给用户，所以保留原始错误文本 */
+  error?: string;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 async function readJson<T>(key: string, fallback: T): Promise<T> {
   try {
     const raw = await AsyncStorage.getItem(key);
@@ -259,17 +292,148 @@ async function readJson<T>(key: string, fallback: T): Promise<T> {
       return fallback;
     }
     return JSON.parse(raw) as T;
-  } catch {
+  } catch (error) {
+    // 读失败不再完全静默：留日志才能定位「曲库突然空了」这类问题
+    console.warn(`[YWZPlayer] 读取 ${key} 失败，按空数据处理`, error);
     return fallback;
   }
 }
 
-async function writeJson(key: string, value: unknown): Promise<void> {
+/** 写单个 key；返回成功与否，让调用方能把失败暴露到界面上 */
+async function writeJson(key: string, value: unknown): Promise<SaveResult> {
   try {
     await AsyncStorage.setItem(key, JSON.stringify(value));
+    return {ok: true};
   } catch (error) {
-    console.warn(`[YWZPlayer] 写入 ${key} 失败`, error);
+    const message = errorMessage(error);
+    console.warn(`[YWZPlayer] 写入 ${key} 失败：${message}`);
+    return {ok: false, error: message};
   }
+}
+
+/** 按固定大小切片（纯函数，便于单测） */
+export function chunkItems<T>(
+  items: ReadonlyArray<T>,
+  size: number = SHARD_SIZE,
+): T[][] {
+  if (!Number.isFinite(size) || size <= 0) {
+    throw new Error(`chunkItems 的 size 必须为正数，收到 ${String(size)}`);
+  }
+  const chunks: T[][] = [];
+  for (let start = 0; start < items.length; start += size) {
+    chunks.push(items.slice(start, start + size));
+  }
+  return chunks;
+}
+
+/** 分片键：prefix + 4 位序号（songs:shard:v2:0000） */
+export function buildShardKeys(prefix: string, count: number): string[] {
+  const keys: string[] = [];
+  const safeCount = Math.max(0, Math.floor(count));
+  for (let index = 0; index < safeCount; index += 1) {
+    keys.push(`${prefix}${String(index).padStart(4, '0')}`);
+  }
+  return keys;
+}
+
+interface ShardedIndex {
+  v: number;
+  count: number;
+  updatedAt: number;
+}
+
+/** 兼容两种落盘形态：新版 {v, data} 信封，或老版本的裸数组 */
+function unwrapShard<T>(raw: unknown): T[] | null {
+  if (Array.isArray(raw)) {
+    return raw as T[];
+  }
+  if (raw && typeof raw === 'object' && Array.isArray((raw as {data?: unknown}).data)) {
+    return (raw as {data: T[]}).data;
+  }
+  return null;
+}
+
+async function readSharded<T>(
+  indexKey: string,
+  prefix: string,
+): Promise<T[] | null> {
+  const index = await readJson<ShardedIndex | null>(indexKey, null);
+  if (!index || typeof index.count !== 'number') {
+    return null;
+  }
+  const count = Math.max(0, Math.floor(index.count));
+  if (count === 0) {
+    return [];
+  }
+  const parts = await Promise.all(
+    buildShardKeys(prefix, count).map(key => readJson<unknown>(key, null)),
+  );
+  const merged: T[] = [];
+  let missing = 0;
+  for (const part of parts) {
+    const data = unwrapShard<T>(part);
+    if (data) {
+      merged.push(...data);
+    } else {
+      missing += 1;
+    }
+  }
+  if (missing > 0) {
+    // 个别分片读失败时尽量恢复其余数据，而不是整库丢弃
+    console.warn(`[YWZPlayer] 曲库分片缺失 ${missing}/${count}，已按可读部分恢复`);
+  }
+  return merged;
+}
+
+/**
+ * 分片写入。顺序是「先写分片、最后写索引」：
+ * 写分片中途失败时索引仍指向旧分片，用户不会读到半新半旧的曲库。
+ */
+async function writeSharded<T>(
+  indexKey: string,
+  prefix: string,
+  items: ReadonlyArray<T>,
+): Promise<SaveResult> {
+  const chunks = chunkItems(items);
+  const previous = await readJson<ShardedIndex | null>(indexKey, null);
+  const previousCount =
+    previous && typeof previous.count === 'number'
+      ? Math.max(0, Math.floor(previous.count))
+      : 0;
+  try {
+    if (chunks.length === 0) {
+      await AsyncStorage.setItem(
+        buildShardKeys(prefix, 1)[0],
+        JSON.stringify({v: SCHEMA_VERSION, data: []}),
+      );
+    } else {
+      const keys = buildShardKeys(prefix, chunks.length);
+      for (let index = 0; index < chunks.length; index += 1) {
+        await AsyncStorage.setItem(
+          keys[index],
+          JSON.stringify({v: SCHEMA_VERSION, data: chunks[index]}),
+        );
+      }
+    }
+    const nextIndex: ShardedIndex = {
+      v: SCHEMA_VERSION,
+      count: chunks.length,
+      updatedAt: Date.now(),
+    };
+    await AsyncStorage.setItem(indexKey, JSON.stringify(nextIndex));
+  } catch (error) {
+    const message = errorMessage(error);
+    console.warn(`[YWZPlayer] 写入曲库分片失败（${indexKey}）：${message}`);
+    return {ok: false, error: message};
+  }
+  if (previousCount > chunks.length) {
+    // 曲库变小：清掉多余分片，避免删掉的歌长期占空间（清理失败不影响读取正确性）
+    const stale = buildShardKeys(prefix, previousCount).slice(chunks.length);
+    void Promise.all(
+      stale.map(key => AsyncStorage.removeItem(key).catch(() => undefined)),
+    );
+  }
+  return {ok: true};
 }
 
 export interface PersistedLibrary {
@@ -317,9 +481,51 @@ export function sanitizeDirs(input: unknown): LibraryDir[] {
   return result;
 }
 
+/**
+ * 读取曲库：优先 SQLite；其次分片（读到后顺手迁移进 SQLite）；
+ * 最后读老版本单键，并顺带迁移成分片。
+ */
+export async function loadSongs(): Promise<Song[]> {
+  const fromDb = await loadSongsFromDb();
+  if (fromDb) {
+    return fromDb;
+  }
+  const sharded = await readSharded<Song>(
+    SHARDED_KEYS.songsIndex,
+    SHARDED_KEYS.songsShard,
+  );
+  if (sharded) {
+    if (sharded.length > 0) {
+      // 旧分片存储：迁移进 SQLite，之后直接读库（失败也无妨，下次再试）
+      void saveSongsToDb(sharded);
+    }
+    return sharded;
+  }
+  const legacy = await readJson<Song[]>(STORAGE_KEYS.songs, []);
+  if (!Array.isArray(legacy) || legacy.length === 0) {
+    return [];
+  }
+  const migrated = await saveSongs(legacy);
+  if (migrated.ok) {
+    // 迁移成功才删老键，失败下次启动会重试
+    await AsyncStorage.removeItem(STORAGE_KEYS.songs).catch(() => undefined);
+  }
+  return legacy;
+}
+
+/** 保存曲库：优先写 SQLite；失败或不可用时回退 AsyncStorage 分片。 */
+export async function saveSongs(
+  songs: ReadonlyArray<Song>,
+): Promise<SaveResult> {
+  if (await saveSongsToDb(songs)) {
+    return {ok: true};
+  }
+  return writeSharded(SHARDED_KEYS.songsIndex, SHARDED_KEYS.songsShard, songs);
+}
+
 export async function loadLibrary(): Promise<PersistedLibrary> {
   const [songs, playlists, favorites, settings, lastScan, dirs] = await Promise.all([
-    readJson<Song[]>(STORAGE_KEYS.songs, []),
+    loadSongs(),
     readJson<Playlist[]>(STORAGE_KEYS.playlists, []),
     readJson<string[]>(STORAGE_KEYS.favorites, []),
     readJson<Settings>(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
@@ -336,24 +542,48 @@ export async function loadLibrary(): Promise<PersistedLibrary> {
   };
 }
 
-export const saveSongs = (songs: Song[]) => writeJson(STORAGE_KEYS.songs, songs);
-
 /** 上次扫描的完整结果（未按文件夹/录音过滤），供「文件夹管理」随时重算收录范围 */
 export async function loadRawSongs(): Promise<Song[]> {
-  const songs = await readJson<Song[]>(STORAGE_KEYS.rawSongs, []);
-  return Array.isArray(songs) ? songs : [];
+  const sharded = await readSharded<Song>(
+    SHARDED_KEYS.rawSongsIndex,
+    SHARDED_KEYS.rawSongsShard,
+  );
+  if (sharded) {
+    return sharded;
+  }
+  const legacy = await readJson<Song[]>(STORAGE_KEYS.rawSongs, []);
+  if (!Array.isArray(legacy) || legacy.length === 0) {
+    return [];
+  }
+  const migrated = await saveRawSongs(legacy);
+  if (migrated.ok) {
+    await AsyncStorage.removeItem(STORAGE_KEYS.rawSongs).catch(() => undefined);
+  }
+  return legacy;
 }
 
-export const saveRawSongs = (songs: Song[]) =>
-  writeJson(STORAGE_KEYS.rawSongs, songs);
-export const savePlaylists = (playlists: Playlist[]) =>
-  writeJson(STORAGE_KEYS.playlists, playlists);
-export const saveFavorites = (ids: string[]) =>
-  writeJson(STORAGE_KEYS.favorites, ids);
-export const saveSettings = (settings: Settings) =>
-  writeJson(STORAGE_KEYS.settings, settings);
-export const saveLastScan = (ts: number) => writeJson(STORAGE_KEYS.lastScan, ts);
-export const saveDirs = (dirs: LibraryDir[]) => writeJson(STORAGE_KEYS.dirs, dirs);
+export function saveRawSongs(songs: ReadonlyArray<Song>): Promise<SaveResult> {
+  return writeSharded(
+    SHARDED_KEYS.rawSongsIndex,
+    SHARDED_KEYS.rawSongsShard,
+    songs,
+  );
+}
+export async function savePlaylists(playlists: Playlist[]): Promise<SaveResult> {
+  return writeJson(STORAGE_KEYS.playlists, playlists);
+}
+export async function saveFavorites(ids: string[]): Promise<SaveResult> {
+  return writeJson(STORAGE_KEYS.favorites, ids);
+}
+export async function saveSettings(settings: Settings): Promise<SaveResult> {
+  return writeJson(STORAGE_KEYS.settings, settings);
+}
+export async function saveLastScan(ts: number): Promise<SaveResult> {
+  return writeJson(STORAGE_KEYS.lastScan, ts);
+}
+export async function saveDirs(dirs: LibraryDir[]): Promise<SaveResult> {
+  return writeJson(STORAGE_KEYS.dirs, dirs);
+}
 
 export async function loadPlayback(): Promise<SavedPlayback | null> {
   const raw = await readJson<SavedPlayback | null>(STORAGE_KEYS.playback, null);

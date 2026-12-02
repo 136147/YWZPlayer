@@ -1,10 +1,10 @@
 import React, {useMemo, useState} from 'react';
-import {Pressable, StyleSheet, Text, ToastAndroid, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
 import type {PlayMode} from '../types';
 import type {RootStackParamList} from '../navigation/types';
-import {usePlayer} from '../state/PlayerContext';
+import {usePlayer, usePlayerProgress} from '../state/PlayerContext';
 import {useLibrary} from '../state/LibraryContext';
 import {useTheme} from '../theme/theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -45,11 +45,10 @@ export function PlayerScreen({navigation}: Props) {
   const {
     currentSong,
     isPlaying,
-    positionMs,
-    durationMs,
     playMode,
     sleepTimer,
     sleepRemainingSec,
+    sleepStopPending,
     stopAfterTrack,
     buffering,
     errorMessage,
@@ -62,10 +61,17 @@ export function PlayerScreen({navigation}: Props) {
     setStopAfterTrack,
     clearSleepTimer,
   } = usePlayer();
-  const {favoriteSet, toggleFavorite, settings, playlists, addToPlaylist, createPlaylist} =
+  // 进度单独订阅：整页只有进度条依赖它
+  const {positionMs, durationMs} = usePlayerProgress();
+  const {favoriteSet, toggleFavorite, playlists, addToPlaylist, createPlaylist, settings} =
     useLibrary();
   const [sleepSheet, setSleepSheet] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+
+  // 封面点击进歌词由「快速歌词跳转」开关控制，默认开启
+  const coverPress = settings.quickLyricsJump
+    ? () => navigation.navigate('Lyrics')
+    : undefined;
 
   const largeCover = useMemo(() => {
     if (isLandscape) {
@@ -78,7 +84,12 @@ export function PlayerScreen({navigation}: Props) {
     return (
       <Screen>
         <View style={styles.header}>
-          <IconButton icon={arrowBackIcon} onPress={() => navigation.goBack()} size={40} />
+          <IconButton
+          icon={arrowBackIcon}
+          onPress={() => navigation.goBack()}
+          size={40}
+          accessibilityLabel="返回"
+        />
           <Text style={{color: colors.text, fontSize: fs(15), fontWeight: '700'}}>
             正在播放
           </Text>
@@ -97,8 +108,10 @@ export function PlayerScreen({navigation}: Props) {
   }
 
   const isFavorite = favoriteSet.has(currentSong.id);
-  const sleepActive = !!sleepTimer || stopAfterTrack;
-  const sleepLabel = sleepTimer
+  const sleepActive = !!sleepTimer || stopAfterTrack || sleepStopPending;
+  const sleepLabel = sleepStopPending
+    ? '播完本曲停止'
+    : sleepTimer
     ? `定时 ${formatCountdown(sleepRemainingSec ?? 0)}`
     : stopAfterTrack
     ? '播完关闭'
@@ -177,6 +190,8 @@ export function PlayerScreen({navigation}: Props) {
         <Pressable
           onPress={cycleMode}
           hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={`播放模式：${PLAY_MODE_LABELS[playMode]}，点击切换`}
           style={[styles.modeButton, {width: ss(44), height: ss(44)}]}>
           {playMode === 'shuffle' ? (
             <ShuffleIcon size={30} color={colors.accent} />
@@ -186,7 +201,13 @@ export function PlayerScreen({navigation}: Props) {
             <OrderIcon size={30} color={colors.textDim} />
           )}
         </Pressable>
-        <IconButton icon={skipPrevIcon} size={48} color={colors.text} onPress={prev} />
+        <IconButton
+          icon={skipPrevIcon}
+          size={48}
+          color={colors.text}
+          onPress={prev}
+          accessibilityLabel="上一首"
+        />
       </View>
       <PlayPauseButton playing={isPlaying} onPress={togglePlay} size={66} />
       <View style={[styles.controlsSide, {paddingLeft: ss(10)}]}>
@@ -195,6 +216,7 @@ export function PlayerScreen({navigation}: Props) {
           size={48}
           color={colors.text}
           onPress={() => next()}
+          accessibilityLabel="下一首"
         />
         <IconButton
           icon={queueMusicIcon}
@@ -202,6 +224,7 @@ export function PlayerScreen({navigation}: Props) {
           color={colors.textDim}
           onPress={() => navigation.navigate('Queue')}
           hitSlop={6}
+          accessibilityLabel="播放队列"
         />
       </View>
     </View>
@@ -211,7 +234,11 @@ export function PlayerScreen({navigation}: Props) {
     <View style={styles.secondary}>
       {/* 四个入口统一：24dp 同家族图标 + 等高图标盒 + 同一行标签，
           旧实现是 ♡(20) / 词(18) / ⏱(18) / ♡(18) 四个字体字形，字宽字重基线都不一样。 */}
-      <Pressable onPress={() => toggleFavorite(currentSong.id)} style={styles.secondaryItem}>
+      <Pressable
+        onPress={() => toggleFavorite(currentSong.id)}
+        accessibilityRole="button"
+        accessibilityLabel={isFavorite ? '取消收藏' : '收藏'}
+        style={styles.secondaryItem}>
         <View style={[styles.secondaryIcon, {height: ss(26)}]}>
           <IconImage
             source={isFavorite ? heartFilledIcon : heartOutlineIcon}
@@ -225,6 +252,8 @@ export function PlayerScreen({navigation}: Props) {
       </Pressable>
       <Pressable
         onPress={() => navigation.navigate('Lyrics')}
+        accessibilityRole="button"
+        accessibilityLabel="歌词"
         style={styles.secondaryItem}>
         <View style={[styles.secondaryIcon, {height: ss(26)}]}>
           <IconImage source={lyricsIcon} size={24} color={colors.textDim} />
@@ -233,7 +262,11 @@ export function PlayerScreen({navigation}: Props) {
           歌词
         </Text>
       </Pressable>
-      <Pressable onPress={() => setSleepSheet(true)} style={styles.secondaryItem}>
+      <Pressable
+        onPress={() => setSleepSheet(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`定时关闭：${sleepLabel}`}
+        style={styles.secondaryItem}>
         <View style={[styles.secondaryIcon, {height: ss(26)}]}>
           <IconImage
             source={sleepIcon}
@@ -250,7 +283,11 @@ export function PlayerScreen({navigation}: Props) {
           {sleepLabel}
         </Text>
       </Pressable>
-      <Pressable onPress={() => navigation.navigate('Favorites')} style={styles.secondaryItem}>
+      <Pressable
+        onPress={() => navigation.navigate('Favorites')}
+        accessibilityRole="button"
+        accessibilityLabel="收藏夹"
+        style={styles.secondaryItem}>
         <View style={[styles.secondaryIcon, {height: ss(26)}]}>
           <IconImage source={queueMusicIcon} size={24} color={colors.textDim} />
         </View>
@@ -259,7 +296,11 @@ export function PlayerScreen({navigation}: Props) {
         </Text>
       </Pressable>
       {/* 与首页列表「⋯ → 添加到歌单」同一套选择器；和收藏按钮同排、同尺寸 */}
-      <Pressable onPress={() => setPickerOpen(true)} style={styles.secondaryItem}>
+      <Pressable
+        onPress={() => setPickerOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel="添加到歌单"
+        style={styles.secondaryItem}>
         <View style={[styles.secondaryIcon, {height: ss(26)}]}>
           <IconImage source={playlistAddIcon} size={24} color={colors.textDim} />
         </View>
@@ -275,14 +316,29 @@ export function PlayerScreen({navigation}: Props) {
   return (
     <Screen>
       <View style={styles.header}>
-        <IconButton icon={arrowBackIcon} onPress={() => navigation.goBack()} size={40} />
-        <Text style={{color: colors.text, fontSize: fs(14), fontWeight: '700'}}>
+        <IconButton
+          icon={arrowBackIcon}
+          onPress={() => navigation.goBack()}
+          size={40}
+          accessibilityLabel="返回"
+        />
+        <Text
+          style={{
+            color: colors.text,
+            fontSize: fs(14),
+            fontWeight: '700',
+            flex: 1,
+            marginLeft: 12,
+            textAlign: isLandscape ? 'left' : 'center',
+          }}>
           正在播放
         </Text>
         {/* 返回主页：直接弹回导航栈根部，避免在栈里再压入一个 Tabs 造成返回键回退到歌词 */}
         <Pressable
           onPress={() => navigation.popToTop()}
           hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="回到首页"
           style={styles.homeButton}>
           <IconImage source={homeIcon} size={24} color={colors.textDim} />
         </Pressable>
@@ -291,9 +347,18 @@ export function PlayerScreen({navigation}: Props) {
       {isLandscape ? (
         <View style={[styles.landscapeBody, {paddingBottom: 12 + insets.bottom}]}>
           <View style={styles.landscapeLeft}>
-            <Cover uri={currentSong.albumArtUri} size={largeCover} />
+            <Pressable
+              onPress={coverPress}
+              disabled={!coverPress}
+              accessibilityRole={coverPress ? 'button' : undefined}
+              accessibilityLabel="查看歌词">
+              <Cover uri={currentSong.albumArtUri} size={largeCover} />
+            </Pressable>
           </View>
-          <View style={styles.landscapeRight}>
+          <ScrollView
+            style={styles.landscapeRightScroll}
+            contentContainerStyle={styles.landscapeRightContent}
+            showsVerticalScrollIndicator={false}>
             <View style={styles.landscapeInfo}>{infoBlock}</View>
             {seekBlock}
             <View style={{marginTop: 8}}>
@@ -309,11 +374,17 @@ export function PlayerScreen({navigation}: Props) {
               </Text>
               {secondary}
             </View>
-          </View>
+          </ScrollView>
         </View>
       ) : (
         <View style={[styles.portraitBody, {paddingBottom: 10 + insets.bottom}]}>
-          <Cover uri={currentSong.albumArtUri} size={largeCover} />
+          <Pressable
+            onPress={coverPress}
+            disabled={!coverPress}
+            accessibilityRole={coverPress ? 'button' : undefined}
+            accessibilityLabel="查看歌词">
+            <Cover uri={currentSong.albumArtUri} size={largeCover} />
+          </Pressable>
           <View style={styles.portraitInfo}>{infoBlock}</View>
           {seekBlock}
           {controls}
@@ -353,6 +424,7 @@ export function PlayerScreen({navigation}: Props) {
         timer={sleepTimer}
         remainingSec={sleepRemainingSec}
         stopAfterTrack={stopAfterTrack}
+        stopPending={sleepStopPending}
         onSetMinutes={minutes => {
           setSleepTimer(minutes);
         }}
@@ -372,7 +444,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 6,
+    paddingTop: 2,
     paddingBottom: 4,
   },
   homeButton: {
@@ -412,10 +484,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  landscapeRight: {
+  landscapeRightScroll: {
     flex: 1,
-    justifyContent: 'center',
     paddingLeft: 20,
+  },
+  landscapeRightContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   landscapeInfo: {
     alignItems: 'flex-start',

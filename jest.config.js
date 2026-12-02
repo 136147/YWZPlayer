@@ -6,4 +6,13 @@ module.exports = {
   transformIgnorePatterns: [
     'node_modules/(?!((jest-)?react-native|@react-native(-community)?)/)',
   ],
+  // 覆盖率下限（当前实际 80.28/68.45/81.31/80.44，留出余量给重构期间的小幅波动）
+  coverageThreshold: {
+    global: {
+      statements: 75,
+      branches: 60,
+      functions: 75,
+      lines: 75,
+    },
+  },
 };

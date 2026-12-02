@@ -45,12 +45,15 @@ interface PlayerContextValue {
   queue: Song[];
   currentSong: Song | null;
   isPlaying: boolean;
-  positionMs: number;
-  durationMs: number;
   /** 四合一播放模式：随机 / 顺序 / 列表循环 / 单曲循环 */
   playMode: PlayMode;
   sleepTimer: SleepTimer | null;
   sleepRemainingSec: number | null;
+  /**
+   * 倒计时已到点、正在等当前歌曲自然播完再暂停（不打断本曲）。
+   * 用户要求：定时结束后若歌曲没播完，播完再停。
+   */
+  sleepStopPending: boolean;
   /** 是否开启「播放完当前歌曲后关闭」，与倒计时相互独立、可同时生效 */
   stopAfterTrack: boolean;
   buffering: boolean;
@@ -78,6 +81,21 @@ interface PlayerContextValue {
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 
+/**
+ * 播放进度（每 500ms 更新）单独拆一个 context。
+ *
+ * 拆分原因：进度以前和「队列 / 播放状态 / 控制方法」放在同一个 value 里，
+ * 于是 `progressUpdateInterval={500}` 每 500ms 就让所有 usePlayer 消费者
+ * （常驻 MiniPlayer + 6 个列表页）全部重渲染一次。现在 usePlayer 不再包含
+ * 进度，只有真正画进度条 / 歌词高亮的组件用 usePlayerProgress 订阅。
+ */
+export interface PlayerProgressValue {
+  positionMs: number;
+  durationMs: number;
+}
+
+const PlayerProgressContext = createContext<PlayerProgressValue | null>(null);
+
 export function PlayerProvider({children}: {children: React.ReactNode}) {
   const {hydrated, songById, settings} = useLibrary();
   const videoRef = useRef<VideoRef>(null);
@@ -96,6 +114,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
   const [shuffle, setShuffle] = useState(false);
   const [sleepTimer, setSleepTimerState] = useState<SleepTimer | null>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
+  const [sleepStopPending, setSleepStopPending] = useState(false);
   const [stopAfterTrack, setStopAfterTrackState] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -229,13 +248,20 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
     setIsPlaying(true);
   }, [queue.length]);
 
-  const pause = useCallback(() => setIsPlaying(false), []);
+  const pause = useCallback(() => {
+    setIsPlaying(false);
+    // 手动暂停视为用户接管：睡眠定时「等本曲播完」不再有意义
+    setSleepStopPending(false);
+  }, []);
   const togglePlay = useCallback(() => {
     if (queue.length === 0) {
       return;
     }
+    if (isPlaying) {
+      setSleepStopPending(false);
+    }
     setIsPlaying(previous => !previous);
-  }, [queue.length]);
+  }, [isPlaying, queue.length]);
 
   const seekTo = useCallback((ms: number) => {
     const clamped = Math.max(0, ms);
@@ -307,7 +333,13 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
     [order, orderPos],
   );
 
-  // 睡眠定时：倒计时每秒刷新；「播完关闭」由 onEnd 处理，两者可同时生效
+  // 倒计时读秒时要读到最新播放状态，用 ref 避免每秒重建 interval
+  const sleepTickRef = useRef({playing: false, hasSong: false});
+  sleepTickRef.current = {playing: isPlaying, hasSong: !!currentSong};
+
+  // 睡眠定时：倒计时每秒刷新。
+  // 到点后不立刻暂停 —— 若当前歌曲还在播放，置 pending，等本曲自然播完由 onEnd 停；
+  // 没在播（已暂停 / 没有歌曲）才直接停。用户要求「定时结束后播完当前歌曲再停」。
   useEffect(() => {
     if (!sleepTimer) {
       setSleepRemainingSec(null);
@@ -317,8 +349,15 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
     const tick = () => {
       const remaining = Math.max(0, Math.round((endAt - Date.now()) / 1000));
       setSleepRemainingSec(remaining);
-      if (remaining <= 0) {
-        setSleepTimerState(null);
+      if (remaining > 0) {
+        return;
+      }
+      setSleepTimerState(null);
+      const {playing, hasSong} = sleepTickRef.current;
+      if (playing && hasSong) {
+        setSleepStopPending(true);
+      } else {
+        setSleepStopPending(false);
         setIsPlaying(false);
         setSleepRemainingSec(null);
       }
@@ -335,6 +374,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       return;
     }
     const safeMinutes = Math.min(MAX_SLEEP_MINUTES, Math.round(minutes));
+    setSleepStopPending(false);
     setSleepTimerState({
       minutes: safeMinutes,
       endAt: Date.now() + safeMinutes * 60_000,
@@ -348,6 +388,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
   const clearSleepTimer = useCallback(() => {
     setSleepTimerState(null);
     setSleepRemainingSec(null);
+    setSleepStopPending(false);
   }, []);
 
   const removeFromQueue = useCallback(
@@ -361,6 +402,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
         setOrderPos(0);
         setIsPlaying(false);
         setPositionMs(0);
+        setSleepStopPending(false);
         return;
       }
       const removingCurrent = order[orderPos] === queueIndex;
@@ -426,6 +468,9 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
     setPositionMs(0);
     setDurationMs(0);
     setErrorMessage(null);
+    setSleepStopPending(false);
+    setSleepTimerState(null);
+    setSleepRemainingSec(null);
     savePlayback({
       songIds: [],
       index: 0,
@@ -458,6 +503,17 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
   }, [durationMs]);
 
   const onEnd = useCallback(() => {
+    // 睡眠定时到点后的收尾：等本曲自然播完再暂停，不切下一首
+    if (sleepStopPending) {
+      setIsPlaying(false);
+      setSleepStopPending(false);
+      setSleepTimerState(null);
+      setSleepRemainingSec(null);
+      // 若同时开了「播完关闭」，本次停止同样满足它，一并复位
+      setStopAfterTrackState(false);
+      setPositionMs(durationMs || positionMs);
+      return;
+    }
     // 「播完当前歌曲后关闭」：本曲播完即暂停，不切下一首；倒计时定时保持不动
     if (stopAfterTrack) {
       setIsPlaying(false);
@@ -466,7 +522,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       return;
     }
     next(true);
-  }, [durationMs, next, positionMs, stopAfterTrack]);
+  }, [durationMs, next, positionMs, sleepStopPending, stopAfterTrack]);
 
   const onBuffer = useCallback((data: OnBufferData) => {
     setBuffering(!!data.isBuffering);
@@ -544,11 +600,10 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       queue,
       currentSong,
       isPlaying,
-      positionMs,
-      durationMs,
       playMode,
       sleepTimer,
       sleepRemainingSec,
+      sleepStopPending,
       stopAfterTrack,
       buffering,
       errorMessage,
@@ -574,11 +629,10 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       autoResumed,
       currentSong,
       isPlaying,
-      positionMs,
-      durationMs,
       playMode,
       sleepTimer,
       sleepRemainingSec,
+      sleepStopPending,
       stopAfterTrack,
       buffering,
       errorMessage,
@@ -600,9 +654,16 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
     ],
   );
 
+  const progressValue = useMemo<PlayerProgressValue>(
+    () => ({positionMs, durationMs}),
+    [positionMs, durationMs],
+  );
+
   return (
     <PlayerContext.Provider value={value}>
-      {children}
+      <PlayerProgressContext.Provider value={progressValue}>
+        {children}
+      </PlayerProgressContext.Provider>
       {currentSong ? (
         <View pointerEvents="none" style={styles.hidden}>
           <Video
@@ -642,6 +703,15 @@ export function usePlayer(): PlayerContextValue {
   const context = useContext(PlayerContext);
   if (!context) {
     throw new Error('usePlayer 必须在 PlayerProvider 内使用');
+  }
+  return context;
+}
+
+/** 订阅播放进度（约 500ms 一次）。只需要进度的组件用它，别拖累 usePlayer。 */
+export function usePlayerProgress(): PlayerProgressValue {
+  const context = useContext(PlayerProgressContext);
+  if (!context) {
+    throw new Error('usePlayerProgress 必须在 PlayerProvider 内使用');
   }
   return context;
 }

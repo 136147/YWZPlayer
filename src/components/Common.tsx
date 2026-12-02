@@ -41,14 +41,17 @@ export function SectionHeader({
   title,
   actionLabel,
   onAction,
+  style,
 }: {
   title: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** 覆盖默认间距（例如首页需要更紧凑的标题行） */
+  style?: StyleProp<ViewStyle>;
 }) {
   const {colors, fs} = useTheme();
   return (
-    <View style={styles.sectionHeader}>
+    <View style={[styles.sectionHeader, style]}>
       <Text style={[styles.sectionTitle, {color: colors.text, fontSize: fs(15)}]}>
         {title}
       </Text>
@@ -116,6 +119,7 @@ export function IconButton({
   active,
   hitSlop = 6,
   disabled,
+  accessibilityLabel,
 }: {
   label?: string;
   /** 统一图标（Material 归一化 PNG）；给了 icon 就不再渲染 label 字形 */
@@ -127,6 +131,8 @@ export function IconButton({
   active?: boolean;
   hitSlop?: number;
   disabled?: boolean;
+  /** 读屏软件念出的名称；不传时退回 label（纯字形按钮） */
+  accessibilityLabel?: string;
 }) {
   const {colors, fs, ss} = useTheme();
   const dim = ss(size);
@@ -136,6 +142,8 @@ export function IconButton({
       onPress={onPress}
       disabled={disabled}
       hitSlop={hitSlop}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
       style={({pressed}) => [
         styles.iconButton,
         {
@@ -232,6 +240,8 @@ export function PlayPauseButton({  playing,
     <Pressable
       onPress={onPress}
       hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={playing ? '暂停' : '播放'}
       style={({pressed}) => [
         styles.playPause,
         {

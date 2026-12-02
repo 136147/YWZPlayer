@@ -6,8 +6,10 @@ react {
     entryFile = file("../../index.ts")
 }
 
-// 本地播放器优先稳定：release 关闭 R8 混淆，避免原生扫描模块被裁掉
-def enableProguardInReleaseBuilds = false
+// release 开启 R8：压缩体积并做基础混淆/裁剪。
+// 原生模块通过 MainApplication 显式引用，R8 不会裁掉；proguard-rules.pro 里另有
+// com.ywzplayer.** 全保留规则（历史上有过「扫描模块被裁掉」的担忧，这里用规则兜住）。
+def enableProguardInReleaseBuilds = true
 
 android {
     ndkVersion rootProject.ext.ndkVersion
@@ -19,8 +21,8 @@ android {
         applicationId "com.ywzplayer"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 37
-        versionName "1.1.25"
+        versionCode 44
+        versionName "2.1.6"
     }
     signingConfigs {
         debug {
@@ -51,12 +53,14 @@ android {
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
     }
-    // 按 ABI 拆分安装包：手机实际只会用到其中一个架构，体积可减少约 55%
+    // 按 ABI 拆分安装包：手机实际只会用到其中一个架构，体积可减少约 55%。
+    // x86 已去掉（模拟器/旧平板上才能用到，编译还拖慢打包）；
+    // x86_64 保留给模拟器冒烟测试（见 gradle.properties 的 reactNativeArchitectures）。
     splits {
         abi {
             enable true
             reset()
-            include "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+            include "armeabi-v7a", "arm64-v8a", "x86_64"
             universalApk true
         }
     }
@@ -81,12 +85,13 @@ dependencies {
     // 通知栏 / 锁屏媒体控制（MediaSessionCompat + MediaStyle）
     implementation("androidx.media:media:1.7.0")
 
-    // Autolinked library modules
+    // Autolinked library modules（react-native-fs 无任何 JS 引用，已随依赖一起移除）
     implementation project(':react-native-async-storage_async-storage')
-    implementation project(':react-native-fs')
     implementation project(':react-native-safe-area-context')
     implementation project(':react-native-screens')
     implementation project(':react-native-video')
+    // 曲库 SQLite 持久化（不可用时 JS 侧自动回退 AsyncStorage）
+    implementation project(':op-engineering_op-sqlite')
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

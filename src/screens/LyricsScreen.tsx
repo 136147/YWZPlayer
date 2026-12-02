@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,7 +11,7 @@ import {
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
 import type {RootStackParamList} from '../navigation/types';
-import {usePlayer} from '../state/PlayerContext';
+import {usePlayer, usePlayerProgress} from '../state/PlayerContext';
 import {useLibrary} from '../state/LibraryContext';
 import {useTheme} from '../theme/theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -20,7 +21,8 @@ import {formatDuration} from '../utils/format';
 import arrowBackIcon from '../assets/icons/arrow_back.png';
 import playArrowIcon from '../assets/icons/play_arrow.png';
 import pauseIcon from '../assets/icons/pause.png';
-import {IconButton} from '../components/Common';
+import searchIcon from '../assets/icons/search.png';
+import {IconButton, IconImage} from '../components/Common';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Lyrics'>;
 
@@ -32,12 +34,11 @@ interface RowLayout {
 export function LyricsScreen({navigation}: Props) {
   const {colors, fs, ss} = useTheme();
   const insets = useSafeAreaInsets();
-  const {currentSong, positionMs, isPlaying, seekTo, togglePlay} = usePlayer();
+  const {currentSong, isPlaying, seekTo, togglePlay} = usePlayer();
+  // 只有歌词高亮和时间显示跟随进度
+  const {positionMs} = usePlayerProgress();
   const {settings} = useLibrary();
-  const {lines, encoding, loading} = useSongLyrics(
-    currentSong,
-    settings.lyricOffsetMs,
-  );
+  const {lines, encoding, loading} = useSongLyrics(currentSong, settings.lyricOffsetMs);
 
   const [viewportH, setViewportH] = useState(0);
   const [layoutVersion, setLayoutVersion] = useState(0);
@@ -86,6 +87,11 @@ export function LyricsScreen({navigation}: Props) {
     );
   }
 
+  // 在线歌词入口保留，但在线词库服务已移除：点击只提示失败，不发起任何网络请求
+  const onQueryOnlineLyrics = () => {
+    Alert.alert('查询失败', '在线歌词暂不可用，请稍后再试。');
+  };
+
   const emptyState = loading ? (
     <ActivityIndicator color={colors.accent} />
   ) : (
@@ -103,8 +109,24 @@ export function LyricsScreen({navigation}: Props) {
           textAlign: 'center',
           paddingHorizontal: 32,
         }}>
-        把与歌曲同名的 .lrc 文件放在歌曲同目录即可自动显示；读取本地歌词需要在系统设置中开启「所有文件访问」。
+        把与歌曲同名的 .lrc 文件放在歌曲同目录即可自动显示；进入歌词页时会重新检查歌曲所在目录。读取本地歌词需要在系统设置中开启「所有文件访问」。
       </Text>
+      {!currentSong.hasLyrics ? (
+        <Pressable
+          onPress={onQueryOnlineLyrics}
+          style={({pressed}) => [
+            styles.onlineButton,
+            {
+              backgroundColor: pressed ? colors.surfaceHigh : colors.surface,
+              borderColor: colors.border,
+            },
+          ]}>
+          <IconImage source={searchIcon} size={18} color={colors.accent} />
+          <Text style={{color: colors.accent, fontSize: fs(13), fontWeight: '600'}}>
+            查询在线歌词
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 
@@ -224,7 +246,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 8,
-    paddingTop: 6,
+    paddingTop: 2,
     paddingBottom: 4,
   },
   headerTitle: {alignItems: 'center', flex: 1, paddingHorizontal: 8},
@@ -249,4 +271,14 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   row: {paddingVertical: 4, alignItems: 'center', justifyContent: 'center'},
+  onlineButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
 });

@@ -1,6 +1,5 @@
 import React, {useCallback, useRef, useState} from 'react';
 import {
-  FlatList,
   Linking,
   Modal,
   Pressable,
@@ -8,9 +7,10 @@ import {
   Text,
   View,
 } from 'react-native';
+import {FlashList, type FlashListRef} from '@shopify/flash-list';
 import type {BottomTabScreenProps} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {useNavigation} from '@react-navigation/native';
+import {useIsFocused, useNavigation} from '@react-navigation/native';
 
 import type {TabParamList, RootStackParamList} from '../navigation/types';
 import type {Song, SortMode} from '../types';
@@ -21,18 +21,15 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   EmptyState,
   IconImage,
-  PrimaryButton,
   Screen,
   SectionHeader,
 } from '../components/Common';
 import searchIcon from '../assets/icons/search.png';
 import musicNoteIcon from '../assets/icons/music_note.png';
 import {SongRow} from '../components/SongRow';
-import {useSongRowLayout} from '../components/rowMetrics';
 import {SongSectionList} from '../components/SongSectionList';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {
-  makeScrollToIndexFailed,
   useAutoScrollToCurrent,
 } from '../components/useAutoScrollToCurrent';
 import {ActionSheetModal, PlaylistPickerModal} from '../components/Modals';
@@ -52,12 +49,10 @@ export function HomeScreen({navigation}: Props) {
     songs,
     sortedSongs,
     playlists,
-    favoriteSongs,
     scanning,
-    scanStats,
-    lastScan,
     audioPermission,
     scanError,
+    storageError,
     scanLibrary,
     favoriteSet,
     toggleFavorite,
@@ -67,12 +62,12 @@ export function HomeScreen({navigation}: Props) {
     updateSettings,
   } = useLibrary();
   const {playQueue, currentSong} = usePlayer();
-  const {colors, fs} = useTheme();
+  // 首页是 tab：切走时页面仍挂载，此时 scrollToIndex 不生效，必须等重新可见再定位
+  const isFocused = useIsFocused();
+  const {colors, fs, isLandscape} = useTheme();
   const insets = useSafeAreaInsets();
   const {onScroll, indicator} = useScrollIndicator(colors.textDim);
-  const listRef = useRef<FlatList<Song>>(null);
-  // 行高测量到之后才传 getItemLayout：列表不再逐行测量，定位一次到位
-  const {getItemLayout} = useSongRowLayout();
+  const listRef = useRef<FlashListRef<Song>>(null);
   // 首次定位完成前先把列表藏起来：用户看到的第一帧就已经在正确位置，
   // 不会出现"列表自己滚到当前歌曲"的过程（v1.1.22 需求）。
   const [listRevealed, setListRevealed] = useState(false);
@@ -80,6 +75,7 @@ export function HomeScreen({navigation}: Props) {
   // 首页是 tab：从播放页返回、或从别的 tab 切回来时都要定位到正在播放的歌
   useAutoScrollToCurrent(listRef, sortedSongs, currentSong?.id, 0.4, {
     onPositioned: revealList,
+    active: isFocused,
   });
   const [moreSong, setMoreSong] = useState<Song | null>(null);
   const [pickerSong, setPickerSong] = useState<Song | null>(null);
@@ -109,23 +105,46 @@ export function HomeScreen({navigation}: Props) {
 
   const header = (
     <View>
-      <View style={styles.hero}>
-        <Text style={{color: colors.accent, fontSize: fs(10), letterSpacing: 1.6}}>
-          YWZ MUSIC
-        </Text>
+      <View style={[styles.hero, isLandscape && styles.heroLandscape]}>
+        <View style={styles.brandRow}>
+          <Text style={{color: colors.accent, fontSize: fs(10), letterSpacing: 1.6}}>
+            YWZ MUSIC
+          </Text>
+          <Text
+            style={{
+              color: colors.text,
+              fontSize: fs(isLandscape ? 18 : 22),
+              fontWeight: '900',
+              marginLeft: isLandscape ? 8 : 0,
+              marginTop: isLandscape ? 0 : 2,
+            }}>
+            YWZPlayer
+          </Text>
+        </View>
+        {!isLandscape ? (
+          <Text style={{color: colors.textDim, fontSize: fs(11.5), marginTop: 1}}>
+            本地纯净播放器 · 只播放你设备里的音乐
+          </Text>
+        ) : null}
+      </View>
+
+      {storageError ? (
         <Text
           style={{
             color: colors.text,
-            fontSize: fs(22),
-            fontWeight: '900',
-            marginTop: 2,
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            borderWidth: 1,
+            borderRadius: 10,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            marginTop: 10,
+            fontSize: fs(11.5),
+            lineHeight: 16,
           }}>
-          YWZPlayer
+          ⚠ {storageError}
         </Text>
-        <Text style={{color: colors.textDim, fontSize: fs(11.5), marginTop: 1}}>
-          本地纯净播放器 · 只播放你设备里的音乐
-        </Text>
-      </View>
+      ) : null}
 
       <View style={styles.actions}>
         <View style={styles.actionsRow}>
@@ -208,6 +227,7 @@ export function HomeScreen({navigation}: Props) {
           title={`全部歌曲${songs.length > 0 ? ` · ${songs.length}` : ''}`}
           actionLabel={songs.length > 0 ? `${SORT_LABELS[settings.sort]} ▾` : undefined}
           onAction={openSortMenu}
+          style={styles.sortHeader}
         />
       </View>
     </View>
@@ -250,23 +270,20 @@ export function HomeScreen({navigation}: Props) {
         <SongSectionList
           songs={sortedSongs}
           activeSongId={currentSong?.id}
+          active={isFocused}
           renderItem={song => renderSongRow(song)}
         />
       ) : (
         <View style={{flex: 1, opacity: listRevealed ? 1 : 0}}>
-          <FlatList
+          <FlashList
             ref={listRef}
             data={sortedSongs}
             keyExtractor={item => item.id}
-            getItemLayout={getItemLayout}
             renderItem={({item}) => renderSongRow(item)}
             contentContainerStyle={{paddingBottom: 24 + insets.bottom}}
-            initialNumToRender={24}
-            windowSize={7}
             showsVerticalScrollIndicator={false}
             onScroll={onScroll}
             scrollEventThrottle={32}
-            onScrollToIndexFailed={makeScrollToIndexFailed(listRef)}
           />
           {indicator}
         </View>
@@ -369,11 +386,20 @@ export function HomeScreen({navigation}: Props) {
 const styles = StyleSheet.create({
   hero: {
     paddingHorizontal: 20,
-    paddingTop: 12,
+    // 顶部只留 2px，内容紧贴状态栏下方（用户要求「顶部到边缘隔开 2px」）
+    paddingTop: 2,
+  },
+  heroLandscape: {
+    paddingHorizontal: 16,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
   },
   actions: {
     paddingHorizontal: 20,
-    marginTop: 10,
+    // 顶部按钮紧贴「本地纯净播放器」副标题（用户要求缩小间距）
+    marginTop: 4,
   },
   actionsRow: {
     flexDirection: 'row',
@@ -419,5 +445,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingVertical: 10,
+  },
+  sortHeader: {
+    // 「全部歌曲」与顶部按钮之间只留 4px
+    paddingTop: 4,
   },
 });

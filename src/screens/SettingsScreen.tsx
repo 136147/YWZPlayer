@@ -178,7 +178,7 @@ export function SettingsScreen() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{paddingBottom: 40 + insets.bottom}}>
-        <View style={{paddingHorizontal: 20, paddingTop: 22}}>
+        <View style={{paddingHorizontal: 20, paddingTop: 2}}>
           <Text style={{color: colors.text, fontSize: fs(24), fontWeight: '900'}}>
             设置
           </Text>
@@ -266,6 +266,20 @@ export function SettingsScreen() {
               }
               trackColor={{false: colors.surfaceHigh, true: colors.accentDim}}
               thumbColor={settings.resumeLastPlayback ? colors.accent : colors.textFaint}
+            />
+          }
+        />
+        <Row
+          label="快速歌词跳转"
+          hint="在播放页点击封面可直接进入歌词页；关闭后点封面不再跳转"
+          right={
+            <Switch
+              value={settings.quickLyricsJump}
+              onValueChange={value =>
+                updateSettings({quickLyricsJump: value})
+              }
+              trackColor={{false: colors.surfaceHigh, true: colors.accentDim}}
+              thumbColor={settings.quickLyricsJump ? colors.accent : colors.textFaint}
             />
           }
         />

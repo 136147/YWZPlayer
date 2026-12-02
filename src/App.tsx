@@ -60,13 +60,16 @@ const TAB_LABELS: Record<keyof TabParamList, string> = {
 };
 
 function AppTabBar(props: BottomTabBarProps) {
-  const {colors} = useTheme();
-  // 底部系统手势条 / 三键导航栏区域：用 insets.bottom 主动让位，
-  // 避免各厂商手势条宽度不一致把首页 Tab 标签、迷你播放器压住或裁切
+  const {colors, isLandscape} = useTheme();
+  // 底部系统手势条 / 三键导航栏区域：用 insets.bottom 主动让位。
+  // 横屏时系统导航条已在 MainActivity 里隐藏且高度压到最小，避免再撑出空白。
   const insets = useSafeAreaInsets();
   return (
     <View
-      style={{backgroundColor: colors.surface, paddingBottom: insets.bottom}}>
+      style={{
+        backgroundColor: colors.surface,
+        paddingBottom: isLandscape ? 0 : insets.bottom,
+      }}>
       <MiniPlayer />
       <BottomTabBar {...props} />
     </View>
@@ -74,7 +77,7 @@ function AppTabBar(props: BottomTabBarProps) {
 }
 
 function Tabs() {
-  const {colors, fs, ss} = useTheme();
+  const {colors, fs, ss, isLandscape} = useTheme();
   return (
     <Tab.Navigator
       // 关键：Tab 导航器默认 backBehavior="firstRoute" 会在「非首页 Tab」时把返回键
@@ -96,16 +99,18 @@ function Tabs() {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: StyleSheet.hairlineWidth,
-          height: ss(58),
-          paddingTop: 4,
-          paddingBottom: 6,
+          // 横屏高度压到 46：横屏纵向本来就只有 1080px 左右，58 的 Tab 栏 + 迷你播放器
+          // 会把列表可见行数压到 1 行（用户反馈）。
+          height: isLandscape ? ss(46) : ss(58),
+          paddingTop: isLandscape ? 2 : 4,
+          paddingBottom: isLandscape ? 2 : 6,
         },
         tabBarLabel: TAB_LABELS[route.name],
-        tabBarLabelStyle: {fontSize: fs(10), fontWeight: '600'},
+        tabBarLabelStyle: {fontSize: fs(isLandscape ? 9 : 10), fontWeight: '600'},
         tabBarIcon: ({color, focused}) => (
           <IconImage
             source={TAB_ICONS[route.name]}
-            size={24}
+            size={isLandscape ? 20 : 24}
             color={color}
             style={{opacity: focused ? 1 : 0.85}}
           />

@@ -3,11 +3,10 @@ buildscript {
         buildToolsVersion = "36.1.0"
         minSdkVersion = 24
         compileSdkVersion = 36
-        // 注意：targetSdk 保持 35。RN 0.85 还没接预测式返回（predictive back）的
-        // OnBackInvoked 回调；targetSdk 36 时 Android 16 会强制走预测式返回，
-        // JS 的 BackHandler 收不到事件，表现就是「两次返回退出时灵时不灵」。
-        // targetSdk 35 + 清单里 enableOnBackInvokedCallback="false" 走传统返回键通路。
-        targetSdkVersion = 35
+        // targetSdk 36（Android 16）。RN 0.85 仍在传统 onBackPressed 通路上处理返回键，
+        // 清单里保持 enableOnBackInvokedCallback="false" 关闭预测式返回，
+        // 否则 Android 16 会强制走 OnBackInvoked，JS BackHandler 收不到事件。
+        targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
         kotlinVersion = "2.1.20"
     }
@@ -26,3 +25,12 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// op-sqlite 等使用 externalNativeBuild 的库若未显式指定 ndkVersion，AGP 会按自身默认值
+// （27.0.12077973）尝试自动联网下载 NDK；国内网络下这一步会卡死十分钟以上。
+// 统一压到本机已安装的版本，确保本地/CI 都不依赖“首次构建时联网装 NDK”。
+subprojects { subproject ->
+    subproject.plugins.withId("com.android.library") {
+        subproject.android.ndkVersion = rootProject.ext.ndkVersion
+    }
+}

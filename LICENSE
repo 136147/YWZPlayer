@@ -1,0 +1,46 @@
+YWZPlayer Non-Commercial License 1.0
+
+Copyright (c) 2026 YWZPlayer contributors
+
+1. Grant
+   Subject to the terms of this License, you are granted a non-exclusive,
+   royalty-free license to use, copy, modify and distribute this software and
+   its source code for NON-COMMERCIAL purposes only.
+
+2. Non-Commercial
+   "Non-commercial" means not primarily intended for or directed toward
+   commercial advantage or monetary compensation. Commercial use includes,
+   without limitation:
+   - selling, licensing, renting or otherwise charging for the software;
+   - bundling the software or any substantial part of its source code into a
+     commercial product, paid service or paid distribution;
+   - using the software in the operation of a business or for profit-making
+     activities;
+   - any use by a for-profit entity for its business purposes.
+
+3. Commercial License
+   Any commercial use requires prior written permission from the copyright
+   holder. Without such permission, all commercial use is prohibited.
+
+4. Redistribution
+   Redistributions of source code or binaries, in whole or in part, must retain
+   this license, the copyright notice above, and the non-commercial restriction.
+   The software may not be sublicensed under different terms.
+
+5. Third-Party Components
+   Third-party dependencies bundled with this software remain under their own
+   licenses (for example MIT or Apache-2.0) and are not affected by this
+   non-commercial restriction.
+
+6. No Warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+7. Termination
+   Any breach of this License automatically terminates the rights granted to
+   you. On termination you must stop using and distributing the software.
