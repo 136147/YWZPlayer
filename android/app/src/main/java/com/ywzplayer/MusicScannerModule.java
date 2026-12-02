@@ -330,8 +330,12 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
                         song.putBoolean("hasLyrics", false);
                     }
                 }
+                // 注意顺序：pushMap 会把 song 的底层数据转移（consume）进数组，
+                // 之后再对其 copy/读取都会抛 IllegalStateException("Map already consumed")。
+                // 所以先给分批数组拷一份副本，再把原 song 放进最终结果数组。
+                WritableMap batchSong = song.copy();
                 songs.pushMap(song);
-                batch.pushMap(song);
+                batch.pushMap(batchSong);
                 if (batch.size() >= SCAN_BATCH_SIZE) {
                     emitBatch(batch);
                     batch = Arguments.createArray();
