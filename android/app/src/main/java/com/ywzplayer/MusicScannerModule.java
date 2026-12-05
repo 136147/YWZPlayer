@@ -160,7 +160,12 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
                 || absolutePath.contains("/Android/obb/") || absolutePath.endsWith("/Android/obb");
     }
 
-    /** 逐级尝试用系统的「文件」应用打开目录；全部失败返回 false。 */
+    /**
+     * Open a directory with whatever the system offers. Layered on purpose: the classic
+     * ACTION_VIEW + DocumentsContract document URI is handled by DocumentsUI on stock Android but
+     * throws ActivityNotFoundException on some HyperOS/OneUI builds, so we also try the SAF tree
+     * picker (always present) and a few known file managers before giving up.
+     */
     private static boolean openSystemDirectory(Context ctx, File dir) {
         if (dir == null) {
             return false;
@@ -168,16 +173,17 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
         String root = Environment.getExternalStorageDirectory().getAbsolutePath();
         String absolute = dir.getAbsolutePath();
         if (!absolute.startsWith(root)) {
-            // App 私有目录（/data/user/0/...）系统文件管理器无法浏览
+            // App private storage is not browsable by the system file manager
             return false;
         }
         String relative = absolute.substring(root.length());
         if (relative.startsWith("/")) {
             relative = relative.substring(1);
         }
+        StringBuilder attempts = new StringBuilder();
         String candidate = relative;
         while (true) {
-            if (openDocumentsDir(ctx, candidate)) {
+            if (openDocumentsDir(ctx, candidate, attempts)) {
                 return true;
             }
             int slash = candidate.lastIndexOf('/');
@@ -186,21 +192,25 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
             }
             candidate = candidate.substring(0, slash);
         }
-        return openDocumentsDir(ctx, "");
+        if (openDocumentsDir(ctx, "", attempts)) {
+            return true;
+        }
+        if (openDocumentsRoot(ctx, attempts)) {
+            return true;
+        }
+        if (openDocumentTreeDir(ctx, relative, attempts)) {
+            return true;
+        }
+        if (openKnownFileManager(ctx, attempts)) {
+            return true;
+        }
+        DiagModule.write(ctx, "scanner", "open-directory exhausted attempts=" + attempts);
+        return false;
     }
 
-    /** 让系统文件应用直接落到 externalstorage 的某个目录；意图无法处理时返回 false 交给上层回退。 */
-    private static boolean openDocumentsDir(Context ctx, String relative) {
+    /** ACTION_VIEW on a documents:// document URI; some ROMs only accept one of these MIME types. */
+    private static boolean openDocumentsDir(Context ctx, String relative, StringBuilder attempts) {
         String docId = relative.isEmpty() ? "primary:" : "primary:" + relative;
-        Uri uri;
-        try {
-            uri = DocumentsContract.buildDocumentUri(
-                "com.android.externalstorage.documents", docId);
-        } catch (Throwable ignored) {
-            return false;
-        }
-        // 各家 ROM 注册的 MIME 不一样：目录标准是 vnd.android.document/directory，
-        // 有的文件管理器只认 resource/folder 或 */*，逐个试，能开就行。
         String[] types = new String[] {
             DocumentsContract.Document.MIME_TYPE_DIR,
             "resource/folder",
@@ -208,18 +218,94 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
         };
         for (String type : types) {
             try {
+                Uri uri = DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents", docId);
                 Intent intent = new Intent(Intent.ACTION_VIEW);
                 intent.setDataAndType(uri, type);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (attempts.length() == 0) {
+                    ActivityInfo resolver = ctx.getPackageManager().resolveActivity(intent, 0) == null
+                            ? null
+                            : ctx.getPackageManager().resolveActivity(intent, 0).activityInfo;
+                    DiagModule.write(ctx, "scanner", "open-directory resolver doc=" + docId
+                            + " type=" + type + " activity=" + (resolver == null ? "none" : resolver.name));
+                }
                 ctx.startActivity(intent);
                 return true;
-            } catch (Throwable ignored) {
-                // 换下一个 MIME 继续试
+            } catch (Throwable error) {
+                attempts.append("doc:").append(type).append('=').append(error.getClass().getSimpleName()).append(' ');
             }
         }
         return false;
     }
 
+    /** ACTION_VIEW on the external storage root, then let the user navigate. */
+    private static boolean openDocumentsRoot(Context ctx, StringBuilder attempts) {
+        try {
+            Uri uri = DocumentsContract.buildRootUri("com.android.externalstorage.documents", "primary");
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ctx.startActivity(intent);
+            return true;
+        } catch (Throwable error) {
+            attempts.append("root=").append(error.getClass().getSimpleName()).append(' ');
+            return false;
+        }
+    }
+
+    /** Storage Access Framework picker positioned at our folder; available on every device. */
+    private static boolean openDocumentTreeDir(Context ctx, String relative, StringBuilder attempts) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+            if (Build.VERSION.SDK_INT >= 26) {
+                String docId = "primary:" + (relative.isEmpty() ? "Download" : relative);
+                try {
+                    Uri initial = DocumentsContract.buildDocumentUri(
+                            "com.android.externalstorage.documents", docId);
+                    intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initial);
+                } catch (Throwable ignored) {
+                    // No initial position; the picker still opens.
+                }
+            }
+            ctx.startActivity(intent);
+            return true;
+        } catch (Throwable error) {
+            attempts.append("tree=").append(error.getClass().getSimpleName()).append(' ');
+            return false;
+        }
+    }
+
+    /** Last resort: just bring a known file manager to the foreground. */
+    private static boolean openKnownFileManager(Context ctx, StringBuilder attempts) {
+        String[] packages = new String[] {
+            "com.mi.android.globalFileexplorer",
+            "com.android.fileexplorer",
+            "com.android.documentsui",
+            "com.google.android.documentsui",
+            "com.sec.android.app.myfiles",
+        };
+        PackageManager manager = ctx.getPackageManager();
+        for (String pkg : packages) {
+            try {
+                Intent launch = manager.getLaunchIntentForPackage(pkg);
+                if (launch == null) {
+                    continue;
+                }
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(launch);
+                return true;
+            } catch (Throwable error) {
+                attempts.append(pkg).append('=').append(error.getClass().getSimpleName()).append(' ');
+            }
+        }
+        return false;
+    }
     /** 公共同步目录：Download/YWZPlayer/lyrics（系统文件管理器可直接进入，不像 Android/data 受限） */
     private static File publicLyricsDir(Context context) {
         // 直接用公共存储根目录拼 Download：部分编译环境的 Environment 常量不全，避免依赖它
