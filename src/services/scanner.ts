@@ -29,8 +29,6 @@ interface MusicScannerNative {
   openDirectory(path: string): Promise<boolean>;
   /** 公共歌词目录（Download/YWZPlayer/lyrics），原生自动创建 */
   getPublicLyricsDir(): Promise<string>;
-  /** 把旧版内部歌词目录里的 .ywzlrc/.lrc 补导到公共目录，返回 {dir, copied} */
-  syncLyricsToPublic(): Promise<{dir: string; copied: number}>;
   /** 在歌词目录查同名歌词（优先 .ywzlrc，其次 .lrc），返回绝对路径或 null */
   findStoredLyrics(songPath: string): Promise<string | null>;
   /** 本地歌词库列表（歌词目录里只有 .ywzlrc），按修改时间倒序 */
@@ -281,12 +279,6 @@ export async function getPublicLyricsDir(): Promise<string> {
     return '';
   }
   return nativeScanner.getPublicLyricsDir();
-}
-
-/** 把旧版内部歌词目录的残留同步到公共目录（Download/YWZPlayer/lyrics），返回 {dir, copied} */
-export async function syncLyricsToPublic(): Promise<{dir: string; copied: number}> {
-  const scanner = requireScanner();
-  return scanner.syncLyricsToPublic();
 }
 
 /** 在歌词目录查同名歌词；模块不可用时返回 null */

@@ -242,54 +242,7 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
         }
     }
 
-    /**
-     * 把旧版 files/lyrics 里残留的歌词补导到公共歌词目录（Download/YWZPlayer/lyrics）。
-     * 只复制新增/变更的文件（同名且大小一致、时间不旧就跳过），返回 {dir, copied}。
-     */
-    @ReactMethod
-    public void syncLyricsToPublic(Promise promise) {
-        Thread worker = new Thread(() -> {
-            try {
-                Context ctx = getReactApplicationContext();
-                File source = legacyLyricsDir(ctx);
-                File target = publicLyricsDir(ctx);
-                if (!target.exists() && !target.mkdirs()) {
-                    promise.reject("SYNC_LYRICS_FAILED", "无法创建公共歌词目录：" + target.getAbsolutePath());
-                    return;
-                }
-                int copied = 0;
-                File[] files = source.listFiles();
-                if (files != null) {
-                    for (File file : files) {
-                        String name = file.getName();
-                        if (!file.isFile() || !(name.endsWith(".ywzlrc") || name.endsWith(".lrc"))) {
-                            continue;
-                        }
-                        File out = new File(target, name);
-                        if (out.getAbsolutePath().equals(file.getAbsolutePath())) {
-                            continue;
-                        }
-                        if (out.isFile() && out.length() == file.length()
-                            && out.lastModified() >= file.lastModified()) {
-                            continue;
-                        }
-                        copyFile(file, out);
-                        copied++;
-                    }
-                }
-                WritableMap map = Arguments.createMap();
-                map.putString("dir", target.getAbsolutePath());
-                map.putInt("copied", copied);
-                promise.resolve(map);
-            } catch (Exception e) {
-                promise.reject("SYNC_LYRICS_FAILED", e);
-            }
-        }, "ywzplayer-lyrics-sync");
-        worker.setPriority(Thread.MIN_PRIORITY + 1);
-        worker.start();
-    }
-
-    private static void copyFile(File source, File target) throws IOException {
+        private static void copyFile(File source, File target) throws IOException {
         try (FileInputStream in = new FileInputStream(source);
              FileOutputStream out = new FileOutputStream(target)) {
             byte[] buffer = new byte[8 * 1024];
@@ -315,19 +268,34 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
 
     // ===== 本地歌词库（列表 / 修改 / 重命名 / 删除）=====
 
-    /** 本地歌词库列表：歌词目录下的 .ywzlrc（不含 .lrc，避免和导出副本互相冲突），按修改时间倒序 */
+    /** 本地歌词库列表：歌词目录下的 .ywzlrc（不含 .lrc，避免和导出副本互相冲突）＋旧目录里尚未迁移的，按修改时间倒序 */
     @ReactMethod
     public void listLocalLyrics(Promise promise) {
         try {
             Context ctx = getReactApplicationContext();
             File dir = ensureLyricsDir(ctx);
-            File[] files = dir.listFiles();
             List<File> items = new ArrayList<>();
+            Set<String> names = new HashSet<>();
+            File[] files = dir.listFiles();
             if (files != null) {
                 for (File file : files) {
                     // 只列打轴产物 .ywzlrc：同目录的 .lrc 是导出副本，在这里改会和源文件冲突
                     if (file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".ywzlrc")) {
                         items.add(file);
+                        names.add(file.getName().toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+            // 旧目录里还没迁过来的歌词也列出来（只读列出，打开/改到某一首时才单首迁移），不改动别的歌曲
+            File legacy = legacyLyricsDir(ctx);
+            File[] legacyFiles = legacy.getAbsolutePath().equals(dir.getAbsolutePath())
+                    ? null : legacy.listFiles();
+            if (legacyFiles != null) {
+                for (File file : legacyFiles) {
+                    String lower = file.getName().toLowerCase(Locale.ROOT);
+                    if (file.isFile() && lower.endsWith(".ywzlrc") && !names.contains(lower)) {
+                        items.add(file);
+                        names.add(lower);
                     }
                 }
             }
@@ -448,7 +416,7 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
         return lower.endsWith(".ywzlrc") || lower.endsWith(".lrc");
     }
 
-    /** 校验文件名并返回内部歌词目录下的条目；带路径分隔符或非法后缀返回 null */
+    /** 校验文件名并返回歌词目录下的条目；该文件只在旧目录里时单首迁移过来；带路径分隔符或非法后缀返回 null */
     private static File lyricsFileEntry(Context ctx, String fileName) {
         if (fileName == null) {
             return null;
@@ -460,7 +428,16 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
         if (!isLyricsName(name)) {
             return null;
         }
-        return new File(ensureLyricsDir(ctx), name);
+        File dir = ensureLyricsDir(ctx);
+        File direct = new File(dir, name);
+        if (direct.isFile()) {
+            return direct;
+        }
+        File legacyFile = new File(legacyLyricsDir(ctx), name);
+        if (legacyFile.isFile()) {
+            return migrateLyricFile(ctx, dir, legacyFile);
+        }
+        return direct;
     }
 
     /** 新文件名规范化：没写后缀时沿用原后缀；后缀非法或为空返回 null */
@@ -1348,7 +1325,9 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
 
     /**
      * 歌词目录，统一放在公共 Download/YWZPlayer/lyrics（系统文件管理器能直接打开、不怕 Android/data 没权限）。
-     * 拿不到「所有文件访问」时退回 App 专属目录，保证保存仍可用；两种情况都会迁移旧目录里的歌词。
+     * 拿不到「所有文件访问」时退回 App 专属目录，保证保存仍可用。
+     * 注意：这里只解析目录，不做任何批量搬运——旧目录里的歌词由 {@link findStoredLyricsFile} /
+     * {@link lyricsFileEntry} 在用到某一首时单首迁移，避免「保存一首却把全部歌词导出去」。
      */
     public static File ensureLyricsDir(Context context) {
         File publicDir = publicLyricsDir(context);
@@ -1357,7 +1336,6 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
             publicDir.mkdirs();
         }
         if (publicDir.isDirectory() && publicDir.canWrite()) {
-            migrateLegacyLyrics(context, publicDir);
             return publicDir;
         }
         File fallback = legacyLyricsDir(context);
@@ -1371,50 +1349,31 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
         return fallback;
     }
 
-    /** 把旧版 files/lyrics 里的歌词补到新目录：目标已是最新就只删旧文件，拷成功才删，失败留档。 */
-    private static void migrateLegacyLyrics(Context context, File targetDir) {
-        File legacy = legacyLyricsDir(context);
-        if (legacy.getAbsolutePath().equals(targetDir.getAbsolutePath()) || !legacy.isDirectory()) {
-            return;
+    /** 把单个旧歌词文件迁到新目录（拷成功才删旧文件）；失败时仍返回旧文件，保证这一首还能读。 */
+    private static File migrateLyricFile(Context context, File targetDir, File legacyFile) {
+        File out = new File(targetDir, legacyFile.getName());
+        if (out.getAbsolutePath().equals(legacyFile.getAbsolutePath())) {
+            return legacyFile;
         }
-        File[] files = legacy.listFiles();
-        if (files == null || files.length == 0) {
-            return;
-        }
-        int moved = 0;
-        for (File file : files) {
-            String name = file.getName();
-            if (!file.isFile() || !isLyricsName(name)) {
-                continue;
-            }
-            File out = new File(targetDir, name);
-            try {
-                if (out.isFile() && out.length() == file.length()
-                        && out.lastModified() >= file.lastModified()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    file.delete();
-                    continue;
-                }
-                copyFile(file, out);
-                //noinspection ResultOfMethodCallIgnored
-                file.delete();
-                moved++;
-            } catch (Throwable t) {
-                DiagModule.write(context, "scanner",
-                        "migrate-lyrics failed file=" + name + " error=" + t);
-            }
-        }
-        if (moved > 0) {
-            DiagModule.write(context, "scanner", "migrate-lyrics moved=" + moved
-                    + " to=" + targetDir.getAbsolutePath());
+        try {
+            copyFile(legacyFile, out);
+            //noinspection ResultOfMethodCallIgnored
+            legacyFile.delete();
+            DiagModule.write(context, "scanner", "migrate-lyric file=" + legacyFile.getName()
+                    + " to=" + out.getAbsolutePath());
+            return out;
+        } catch (Throwable t) {
+            DiagModule.write(context, "scanner", "migrate-lyric failed file=" + legacyFile.getName()
+                    + " error=" + t);
+            return legacyFile;
         }
     }
 
-    /** 在 App 内部歌词目录找同名歌词：精确同名（大小写不敏感）+ 去空格兜底。 */
-    private static File findStoredLyricsFile(Context context, String songPath) {
-        File song = new File(songPath);
-        String base = stripExtension(song.getName());
-        File dir = ensureLyricsDir(context);
+    /** 在某个目录里按歌曲主名找歌词：精确同名（大小写不敏感）+ 去空格兜底；找不到返回 null。 */
+    private static File findLyricsInDir(File dir, String base) {
+        if (dir == null || !dir.isDirectory()) {
+            return null;
+        }
         for (String extension : LYRIC_EXTENSIONS) {
             File direct = new File(dir, base + "." + extension);
             if (direct.isFile() && direct.canRead()) {
@@ -1422,35 +1381,55 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
             }
         }
         File[] siblings = dir.listFiles();
-        if (siblings != null) {
-            for (String extension : LYRIC_EXTENSIONS) {
-                String target = (base + "." + extension).toLowerCase(Locale.ROOT);
-                for (File sibling : siblings) {
-                    if (sibling.isFile()
-                        && sibling.getName().toLowerCase(Locale.ROOT).equals(target)) {
-                        return sibling;
-                    }
+        if (siblings == null) {
+            return null;
+        }
+        for (String extension : LYRIC_EXTENSIONS) {
+            String target = (base + "." + extension).toLowerCase(Locale.ROOT);
+            for (File sibling : siblings) {
+                if (sibling.isFile()
+                    && sibling.getName().toLowerCase(Locale.ROOT).equals(target)) {
+                    return sibling;
                 }
             }
-            String normalizedBase = stripWhitespaceForKey(base);
-            if (!normalizedBase.isEmpty()) {
-                for (String extension : LYRIC_EXTENSIONS) {
-                    for (File sibling : siblings) {
-                        if (!sibling.isFile()) {
-                            continue;
-                        }
-                        String name = sibling.getName();
-                        if (!extensionOf(name).equals(extension)) {
-                            continue;
-                        }
-                        if (stripWhitespaceForKey(stripExtension(name)).equals(normalizedBase)) {
-                            return sibling;
-                        }
-                    }
+        }
+        String normalizedBase = stripWhitespaceForKey(base);
+        if (normalizedBase.isEmpty()) {
+            return null;
+        }
+        for (String extension : LYRIC_EXTENSIONS) {
+            for (File sibling : siblings) {
+                if (!sibling.isFile()) {
+                    continue;
+                }
+                String name = sibling.getName();
+                if (!extensionOf(name).equals(extension)) {
+                    continue;
+                }
+                if (stripWhitespaceForKey(stripExtension(name)).equals(normalizedBase)) {
+                    return sibling;
                 }
             }
         }
         return null;
+    }
+
+    /**
+     * 找这首歌的已存歌词：先在歌词目录找；只有旧版 files/lyrics 里有时，就地只迁这一首，
+     * 不动别的歌曲（避免保存/播放一首歌时把整个旧目录搬过去）。
+     */
+    private static File findStoredLyricsFile(Context context, String songPath) {
+        String base = stripExtension(new File(songPath).getName());
+        File dir = ensureLyricsDir(context);
+        File found = findLyricsInDir(dir, base);
+        if (found != null) {
+            return found;
+        }
+        File legacyFound = findLyricsInDir(legacyLyricsDir(context), base);
+        if (legacyFound == null) {
+            return null;
+        }
+        return migrateLyricFile(context, dir, legacyFound);
     }
 
     private static byte[] readAllBytes(File file) throws Exception {
