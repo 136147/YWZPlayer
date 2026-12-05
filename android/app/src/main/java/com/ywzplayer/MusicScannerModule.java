@@ -1331,12 +1331,18 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
      */
     public static File ensureLyricsDir(Context context) {
         File publicDir = publicLyricsDir(context);
-        if (!publicDir.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            publicDir.mkdirs();
-        }
-        if (publicDir.isDirectory() && publicDir.canWrite()) {
-            return publicDir;
+        // 公共目录只有拿到「所有文件访问」才真的可写：不能只靠 canWrite()——
+        // 目录是上次授权时建好的、权限随后没了的情况，canWrite() 在部分机型仍返回 true，
+        // 于是 getLyricsDir 报公共目录、写文件却失败，JS 侧就会出现「说在 Download 其实打不开」。
+        boolean hasAllFiles = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager();
+        if (hasAllFiles) {
+            if (!publicDir.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                publicDir.mkdirs();
+            }
+            if (publicDir.isDirectory() && publicDir.canWrite()) {
+                return publicDir;
+            }
         }
         File fallback = legacyLyricsDir(context);
         if (!fallback.exists()) {

@@ -8,6 +8,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import java.lang.ref.WeakReference;
+
 import androidx.annotation.Nullable;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -66,9 +68,23 @@ final class AudioFx {
 
     private static final Object LOCK = new Object();
 
-    /** 挂 EQ 的补挂重试：AudioTrack 可能晚于 ExoPlayer 实例创建，早挂失败后要再试几次。 */
-    private static final long[] RETRY_DELAYS_MS = {400L, 1500L, 4000L};
+    /**
+     * 挂 EQ 的补挂重试：AudioTrack 可能晚于 ExoPlayer 实例创建，早挂失败后要再试几次。
+     *
+     * <p>要抢在「起播淡入」的 240ms 窗口内补挂成功（见 {@link #FADE_IN_MS}）：以前是 400ms 才补，
+     * 那时已经出声，AudioEffect 在播放中途被启用会有台阶——真机反馈「启动后播第一声破音」。
+     */
+    private static final long[] RETRY_DELAYS_MS = {60L, 140L, 260L, 600L, 1500L};
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    /**
+     * 起播淡入时长：ExoPlayer 起播是「第一帧直接全音量」的硬切，真机听感就是开头一声爆音；
+     * 顺带把中途补挂 EQ 的那点台阶也掩在这个窗口里。
+     */
+    private static final long FADE_IN_MS = 240L;
+    private static final long FADE_STEP_MS = 20L;
+    /** 只有从头开始（起播/切歌后）才淡入；从中段继续播放不淡入，避免听起来像掉音量。 */
+    private static final long FADE_IN_TRIGGER_MS = 1200L;
 
     /**
      * 切换音色时把各频段从当前增益平滑过渡到目标增益的时长。
@@ -80,6 +96,13 @@ final class AudioFx {
 
     /** 每次切换音色 +1，旧的渐变任务发现 token 变了就自行停止，避免几次快速点击互相打架。 */
     private static int rampToken = 0;
+
+    /** 起播淡入的 token：暂停/销毁/重新起播时 +1，旧任务自行停止，避免把音量卡在 0。 */
+    private static int fadeToken = 0;
+
+    /** 当前 ExoPlayer 实例（起播淡入要改它的 volume；视频视图销毁后置空）。 */
+    @Nullable
+    private static WeakReference<ExoPlayer> playerRef;
 
     @Nullable
     private static Context appContext;
@@ -156,6 +179,7 @@ final class AudioFx {
             return;
         }
         synchronized (LOCK) {
+            playerRef = new WeakReference<>(player);
             int session = ensureSessionIdLocked();
             if (session > 0) {
                 try {
@@ -174,11 +198,24 @@ final class AudioFx {
                         attachLocked(audioSessionId);
                     }
                 }
+
+                /**
+                 * 起播 → 淡入（消掉 ExoPlayer 第一帧硬切的爆音）；暂停 → 立即撤掉淡入并复位音量，
+                 * 免得任务被中断后音量停在 0。
+                 */
+                @Override
+                public void onIsPlayingChanged(boolean isPlaying) {
+                    if (isPlaying) {
+                        startFadeIn(player);
+                    } else {
+                        cancelFadeIn(player, true);
+                    }
+                }
             });
         } catch (Throwable error) {
-            Log.w(TAG, "add AudioSessionId listener failed", error);
+            Log.w(TAG, "add player listener failed", error);
         }
-        // AudioTrack 可能还没建好，早挂 EQ 会失败；补挂几次，直到挂上为止
+        // AudioTrack 可能还没建好，早挂 EQ 会失败；补挂几次（尽量落在淡入窗口内），直到挂上为止
         for (long delay : RETRY_DELAYS_MS) {
             MAIN.postDelayed(new Runnable() {
                 @Override
@@ -199,7 +236,80 @@ final class AudioFx {
      */
     static void unbindPlayer() {
         synchronized (LOCK) {
+            ExoPlayer current = playerRef != null ? playerRef.get() : null;
+            cancelFadeIn(current, true);
+            playerRef = null;
             releaseLocked();
+        }
+    }
+
+    // ---------------------------------------------------------------- 起播淡入
+
+    /** 从头起播时把音量从 0 线性推到 1；中段继续播放/拖动后播放不淡入。 */
+    private static void startFadeIn(ExoPlayer player) {
+        if (player == null) {
+            return;
+        }
+        long positionMs;
+        try {
+            positionMs = Math.max(0L, player.getCurrentPosition());
+        } catch (Throwable error) {
+            return;
+        }
+        if (positionMs > FADE_IN_TRIGGER_MS) {
+            return;
+        }
+        final int token;
+        synchronized (LOCK) {
+            token = ++fadeToken;
+        }
+        try {
+            player.setVolume(0f);
+        } catch (Throwable ignored) {
+            return;
+        }
+        writeDiag("fade-in pos=" + positionMs);
+        final int steps = Math.max(1, (int) (FADE_IN_MS / FADE_STEP_MS));
+        for (int step = 1; step <= steps; step++) {
+            final float volume = (float) step / steps;
+            MAIN.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    synchronized (LOCK) {
+                        if (token != fadeToken) {
+                            return;
+                        }
+                    }
+                    try {
+                        player.setVolume(volume);
+                    } catch (Throwable ignored) {
+                        // 播放器已释放
+                    }
+                }
+            }, FADE_STEP_MS * step);
+        }
+    }
+
+    /** 作废未跑的淡入任务；restoreVolume=true 时把音量复位到 1，避免停在 0 变哑。 */
+    private static void cancelFadeIn(@Nullable ExoPlayer player, boolean restoreVolume) {
+        fadeToken++;
+        if (!restoreVolume || player == null) {
+            return;
+        }
+        try {
+            player.setVolume(1f);
+        } catch (Throwable ignored) {
+            // 播放器已释放
+        }
+    }
+
+    private static void writeDiag(String message) {
+        Context context;
+        synchronized (LOCK) {
+            context = appContext;
+        }
+        if (context != null) {
+            DiagModule.write(context, "audiofx", message);
         }
     }
 
@@ -269,10 +379,12 @@ final class AudioFx {
             Log.i(TAG, "equalizer attached session=" + session
                     + " bands=" + next.getNumberOfBands()
                     + " preset=" + cachedPreset);
+            writeDiag("eq-attach ok session=" + session + " preset=" + cachedPreset);
         } catch (Throwable error) {
             equalizer = null;
             attachedSession = 0;
             Log.w(TAG, "equalizer unavailable on session " + session, error);
+            writeDiag("eq-attach fail session=" + session + " error=" + error);
         }
     }
 
