@@ -51,7 +51,8 @@ const ENGINE_OPTIONS: {id: AsrEngine; label: string; note: string}[] = [
     note: '普通话 / 粤语 / 日语 / 英语；粤语识别明显更好，模型约 239MB',
   },
 ];
-import {openDirectory, resolveModelFile} from '../services/scanner';
+import {resolveModelFile} from '../services/scanner';
+import {openLyricsDirectory} from '../services/lyricsDirAccess';
 import {diag} from '../services/diag';
 import {bumpLyricsRevision} from '../services/lyricsRevision';
 import {
@@ -959,25 +960,12 @@ export function LyricsEditorScreen({navigation, route}: Props) {
             // Android 弹窗最多 3 个按钮：打开目录 / 继续编辑 / 返回歌词页
             text: '打开目录',
             onPress: () => {
-              // 直接打开实际保存目录（通常就是公共 Download/YWZPlayer/lyrics）；
-              // 万一退回 Android/data 下的 App 目录，原生 openDirectory 会自动换成公共目录。
-              openDirectory(savedDir)
-                .then(opened => {
-                  diag(
-                    'lyrics-editor',
-                    `打开目录：dir=${savedDir} opened=${opened}`,
-                  );
-                  if (!opened) {
-                    ToastAndroid.show(
-                      '系统文件管理器打不开该目录',
-                      ToastAndroid.SHORT,
-                    );
-                  }
-                })
-                .catch(error => {
-                  diag('lyrics-editor', `打开目录失败：${String(error)}`);
-                  ToastAndroid.show('打开目录失败', ToastAndroid.SHORT);
-                });
+              // 打开实际保存目录；若退回 Android/data（没「所有文件访问」），
+              // openLyricsDirectory 会说明原因并引导去授权，而不是只丢一句「打不开」。
+              openLyricsDirectory(savedDir).catch(error => {
+                diag('lyrics-editor', `打开目录失败：${String(error)}`);
+                ToastAndroid.show('打开目录失败', ToastAndroid.SHORT);
+              });
             },
           },
           {text: '继续编辑'},

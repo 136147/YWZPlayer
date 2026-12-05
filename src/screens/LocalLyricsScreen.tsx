@@ -9,7 +9,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  ToastAndroid,
   View,
 } from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -24,15 +23,13 @@ import folderOpenIcon from '../assets/icons/folder_open.png';
 import {IconButton, PrimaryButton, Screen} from '../components/Common';
 import {
   deleteLyricsFile,
-  getLyricsDir,
-  getPublicLyricsDir,
   listLocalLyrics,
-  openDirectory,
   readLyricsFile,
   renameLocalLyricsFile,
   writeLocalLyricsFile,
   type LocalLyricsEntry,
 } from '../services/scanner';
+import {openLyricsDirectory} from '../services/lyricsDirAccess';
 import {bumpLyricsRevision} from '../services/lyricsRevision';
 import {lyricsBaseName} from '../services/lyricsFile';
 import {YWZ_LYRICS_EXTENSION} from '../utils/ywzlrc';
@@ -99,19 +96,7 @@ export function LocalLyricsScreen({navigation}: Props) {
 
   /** 右上角文件夹按钮：跳系统文件管理器打开歌词存放目录（Download/YWZPlayer/lyrics） */
   const openLyricsDir = useCallback(async () => {
-    try {
-      const dir = await getLyricsDir();
-      const opened = await openDirectory(dir);
-      if (!opened) {
-        ToastAndroid.show('系统文件管理器打不开该目录', ToastAndroid.SHORT);
-      }
-    } catch {
-      const fallback = await getPublicLyricsDir().catch(() => '');
-      const opened = fallback ? await openDirectory(fallback) : false;
-      if (!opened) {
-        ToastAndroid.show('打开目录失败', ToastAndroid.SHORT);
-      }
-    }
+    await openLyricsDirectory();
   }, []);
 
   const openEditor = async (entry: LocalLyricsEntry) => {

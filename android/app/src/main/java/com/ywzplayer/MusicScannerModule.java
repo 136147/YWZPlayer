@@ -191,18 +191,33 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
 
     /** 让系统文件应用直接落到 externalstorage 的某个目录；意图无法处理时返回 false 交给上层回退。 */
     private static boolean openDocumentsDir(Context ctx, String relative) {
+        String docId = relative.isEmpty() ? "primary:" : "primary:" + relative;
+        Uri uri;
         try {
-            String docId = relative.isEmpty() ? "primary:" : "primary:" + relative;
-            Uri uri = DocumentsContract.buildDocumentUri(
+            uri = DocumentsContract.buildDocumentUri(
                 "com.android.externalstorage.documents", docId);
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            ctx.startActivity(intent);
-            return true;
         } catch (Throwable ignored) {
             return false;
         }
+        // 各家 ROM 注册的 MIME 不一样：目录标准是 vnd.android.document/directory，
+        // 有的文件管理器只认 resource/folder 或 */*，逐个试，能开就行。
+        String[] types = new String[] {
+            DocumentsContract.Document.MIME_TYPE_DIR,
+            "resource/folder",
+            "*/*",
+        };
+        for (String type : types) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW);
+                intent.setDataAndType(uri, type);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                ctx.startActivity(intent);
+                return true;
+            } catch (Throwable ignored) {
+                // 换下一个 MIME 继续试
+            }
+        }
+        return false;
     }
 
     /** 公共同步目录：Download/YWZPlayer/lyrics（系统文件管理器可直接进入，不像 Android/data 受限） */
