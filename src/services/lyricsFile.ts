@@ -1,3 +1,5 @@
+import {PermissionsAndroid, Platform} from 'react-native';
+
 import type {Song} from '../types';
 import {
   isYwzLyricsPath,
@@ -19,9 +21,9 @@ import {
  * 歌词文件读写。
  *
  * 保存位置（统一放公共目录，避免 Android/data 没权限、文件管理器进不去）：
- * 1) `Download/YWZPlayer/lyrics/`（有「所有文件访问」权限时直写；没有权限时原生回退 App 内部目录）；
- * 2) 回退到歌曲同目录（有「所有文件访问」权限时仍然可用）。
- * 读取顺序：公共歌词目录 -> 歌曲目录 -> 扫描时缓存的 lrcPath。
+ * 1) 固定 `Download/YWZPlayer/lyrics/`；没有「所有文件访问」时原生用 MediaStore 写入，文件照样落在这个路径，不需要任何权限；
+ * 2) 不再回退到 Android/data 或歌曲目录（那两个位置系统文件管理器进不去，用户找不到导出的文件）。
+ * 读取顺序：公共歌词目录 -> 扫描时缓存的 lrcPath -> 歌曲目录。
  *
  * 保存/导出都只写当前这首歌的歌词文件；旧版 `Android/data/.../lyrics` 里的歌词不在这里批量搬运，
  * 由原生在真正用到某一首（查找/打开/写入）时单首迁移，避免「保存一首却把全部歌词导出去」。
@@ -29,7 +31,7 @@ import {
 
 let lyricsDirPromise: Promise<string> | null = null;
 
-/** 歌词存放目录（公共 Download/YWZPlayer/lyrics；没权限时原生回退 App 内部目录） */
+/** 歌词存放目录（固定公共 Download/YWZPlayer/lyrics；无需「所有文件访问」） */
 export function appLyricsDir(): Promise<string> {
   if (!lyricsDirPromise) {
     lyricsDirPromise = getLyricsDir().catch(error => {
@@ -56,7 +58,30 @@ export async function lyricsPathForSong(
   return `${dir}/${lyricsBaseName(song)}${extension}`;
 }
 
-/** 与歌曲同目录同名的歌词路径（旧逻辑，作为回退） */
+/**
+ * Android 9 及以下写公共 Download 目录需要 WRITE_EXTERNAL_STORAGE；
+ * Android 10+ 原生走 MediaStore，不需要任何权限。
+ */
+async function ensureLegacyWritePermission(): Promise<void> {
+  if (Platform.OS !== 'android' || Number(Platform.Version) >= 29) {
+    return;
+  }
+  const permission = PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE;
+  if (await PermissionsAndroid.check(permission)) {
+    return;
+  }
+  const granted = await PermissionsAndroid.request(permission, {
+    title: '保存歌词',
+    message: 'YWZPlayer 需要写入存储权限，才能把歌词保存到 Download/YWZPlayer/lyrics。',
+    buttonPositive: '允许',
+    buttonNegative: '取消',
+  });
+  if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+    throw new Error('没有存储写入权限，无法保存到 Download/YWZPlayer/lyrics');
+  }
+}
+
+/** 与歌曲同目录同名的歌词路径（旧版回退路径，仅用于读取历史文件，不再用于保存） */
 export function siblingLyricsPath(
   song: Song,
   extension: '.ywzlrc' | '.lrc',
@@ -108,7 +133,7 @@ export async function loadLyricsDocument(song: Song): Promise<LoadedLyricsDocume
   return {document: lrcToYwzDocument(content, meta), path, source: 'lrc'};
 }
 
-/** 保存 `.ywzlrc`：只写当前这首歌，写公共歌词目录，失败回退歌曲同目录；返回实际路径 */
+/** 保存 `.ywzlrc`：写公共歌词目录（无需「所有文件访问」）；失败直接把错误抛给页面提示 */
 export async function saveYwzLyrics(
   song: Song,
   document: YwzLyricsDocument,
@@ -119,32 +144,20 @@ export async function saveYwzLyrics(
     artist: document.artist || song.artist,
     updatedAt: Date.now(),
   });
-  try {
-    const path = await lyricsPathForSong(song, '.ywzlrc');
-    await writeLyricsTextFile(path, content);
-    return path;
-  } catch (error) {
-    console.warn('[YWZPlayer] 歌词目录保存失败，回退歌曲目录', error);
-    const fallback = siblingLyricsPath(song, '.ywzlrc');
-    await writeLyricsTextFile(fallback, content);
-    return fallback;
-  }
+  const path = await lyricsPathForSong(song, '.ywzlrc');
+  await ensureLegacyWritePermission();
+  const saved = await writeLyricsTextFile(path, content);
+  return saved || path;
 }
 
-/** 导出标准 `.lrc`（给别的播放器用）：只写当前这首歌，写公共歌词目录，失败回退歌曲同目录 */
+/** 导出标准 `.lrc`（给别的播放器用）：同样写公共歌词目录；失败把错误抛给页面提示 */
 export async function exportLyricsLrc(
   song: Song,
   document: YwzLyricsDocument,
 ): Promise<string> {
   const content = ywzDocumentToLrc(document);
-  try {
-    const path = await lyricsPathForSong(song, '.lrc');
-    await writeLyricsTextFile(path, content);
-    return path;
-  } catch (error) {
-    console.warn('[YWZPlayer] 歌词目录导出失败，回退歌曲目录', error);
-    const fallback = siblingLyricsPath(song, '.lrc');
-    await writeLyricsTextFile(fallback, content);
-    return fallback;
-  }
+  const path = await lyricsPathForSong(song, '.lrc');
+  await ensureLegacyWritePermission();
+  const saved = await writeLyricsTextFile(path, content);
+  return saved || path;
 }

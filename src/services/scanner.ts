@@ -251,7 +251,7 @@ export async function cancelModelDownload(downloadId: number): Promise<void> {
  * 用于播放页/歌词页进入时重新确认歌词，兼容扫描之后才放入歌词文件的场景。
  * 模块不可用（Jest/未编译宿主）时返回 null。
  */
-/** 歌词目录的绝对路径（公共 Download/YWZPlayer/lyrics；没权限时原生回退内部目录） */
+/** 歌词目录的绝对路径（固定公共 Download/YWZPlayer/lyrics；无需「所有文件访问」） */
 export async function getLyricsDir(): Promise<string> {
   const scanner = requireScanner();
   return scanner.getLyricsDir();

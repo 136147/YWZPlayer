@@ -404,8 +404,8 @@ export function SettingsScreen() {
           label="所有文件访问权限"
           hint={
             allFiles
-              ? '已开启：可读取 .lrc 歌词文件'
-              : '未开启：歌词显示需要手动授予（可选）'
+              ? '已开启：可读取歌曲所在目录里的 .lrc 歌词'
+              : '未开启：只能读公共歌词目录（Download/YWZPlayer/lyrics）里的歌词；制作的歌词保存不受影响'
           }
           right={
             <Pressable

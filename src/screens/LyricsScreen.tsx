@@ -174,7 +174,7 @@ export function LyricsScreen({navigation}: Props) {
           textAlign: 'center',
           paddingHorizontal: 32,
         }}>
-        同目录同名的 .ywzlrc（优先）或 .lrc 会自动显示；也可以点下面「歌词制作」自己新增/修改歌词、用本地语音识别生成初稿。读取本地歌词需要在系统设置中开启「所有文件访问」。
+        同目录同名的 .ywzlrc（优先）或 .lrc 会自动显示；也可以点下面「歌词制作」自己新增/修改歌词、用本地语音识别生成初稿。制作的歌词固定保存在 Download/YWZPlayer/lyrics（不需要「所有文件访问」）；读取歌曲所在目录的歌词才需要开启该权限。
       </Text>
       <Pressable
         onPress={onOpenEditor}

@@ -942,6 +942,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       const target = pendingSeekRef.current;
       pendingSeekRef.current = null;
       if (target > 0) {
+        diag('seek', `load-seek target=${target} pos=${Math.round(data.currentTime * 1000)}`);
         videoRef.current?.seek(target / 1000);
         setPositionMs(target);
       }
@@ -1288,7 +1289,7 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       </PlayerProgressContext.Provider>
       {currentSong ? (
         <View pointerEvents="none" style={styles.hidden}>
-          <Video
+          <PlaybackVideo
             // 切歌不重建播放器：只更新 source。重建会让新 View 先收到 src 再收到
             // disableFocus/playInBackground，后台初始化时焦点申请失败 → playWhenReady 停在
             // false，通知栏在走但没声音。
@@ -1296,13 +1297,9 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
             // 换源交给通知服务的原生桥（NativeVideoBridge.forceReload），
             // 避免迟到的旧曲提交覆盖刚换好的新曲（见上面 sourceUri 的注释）。
             key="player"
-            ref={videoRef}
+            videoRef={videoRef}
             source={videoSource}
             paused={!isPlaying}
-            playInBackground
-            // RNV 在后台申请音频焦点可能被系统拒绝，拒绝后它会…playWhenReady 保持…false
-            // 表现为「通知栏在走进度、却没声音」。焦点改由前台服务自己管理，不再…RNV 的门禁
-            disableFocus
             repeat={repeat === 'one'}
             progressUpdateInterval={500}
             onLoad={onLoad}
@@ -1320,11 +1317,226 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
             onPlaybackStateChanged={({isPlaying: np}: {isPlaying?: boolean}) => {
               diag('state', `nativePlaying=${np} app=${appStateRef.current}`);
             }}
-            style={styles.hiddenVideo}
           />
         </View>
       ) : null}
     </PlayerContext.Provider>
+  );
+}
+
+// ---------------------------------------------------------------- App 音量与起播淡入
+
+/**
+ * App 自己的输出音量（0~1），不是系统媒体音量（改不了，也不该改）。
+ *
+ * 真机上「启动后的第一声」「换歌的第一声」会被听成破音：ExoPlayer 一到 READY 就开始出声，
+ * 第一段 PCM 直接以目标音量进入音频通路，廉价机型的功放/通路上来就吃满幅信号容易削顶。
+ * 所以把 App 音量当成一个「可记住、可归零、可渐变」的量：
+ * - 暂停时立刻归零（目标音量 APP_VOLUME 记住，不丢）；
+ * - 起播时**先保持 0**，等原生确认真的开始出声，再从 0 每 20ms 走一步、500ms 回到 APP_VOLUME。
+ * 关键在于「等真的出声」而不是「请求播放就淡入」：冷启动自动续播 prepare 要几百毫秒，
+ * 提前淡入会在静音期跑完，第一声照样是满音量。
+ */
+const APP_VOLUME = 1;
+const FADE_IN_MS = 500;
+const FADE_IN_STEP_MS = 20;
+/**
+ * 等「真的出声」的兜底时限：正常几毫秒~几百毫秒就会到，万一事件没投递也必须放出声音，
+ * 不能因为等不到信号一直静音。
+ */
+const FADE_START_FALLBACK_MS = 2000;
+
+/** 日志里只留文件名，别把整条 content:// 写进诊断日志。 */
+function shortUri(uri: string): string {
+  const index = uri.lastIndexOf('/');
+  return index >= 0 ? uri.slice(index + 1) : uri;
+}
+
+/**
+ * 把 App 音量按「暂停归零、真出声后淡入」跑起来。
+ *
+ * 只依赖 Video 自己的 volume 属性（react-native-video 的 volume → setVolumeModifier →
+ * player.setVolume），不碰系统音量、也不碰原生播放器内部状态，所以不会和通知栏/后台桥打架。
+ *
+ * 进入淡入的信号有两个：原生 onIsPlayingChanged（最准，音频真正开始输出）和 onLoad
+ * （播放器就绪的首个进度回调，兜住 isPlaying 事件没到的情况），另有超时兜底。
+ */
+function useFadeVolume(paused: boolean, sourceUri: string, playSeq: number): number {
+  const [volume, setVolume] = useState(0);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const seqRef = useRef(0);
+  /**
+   * 是否还处在「等原生出声信号」的静音等待期。
+   *
+   * 只有等待期里才允许启动淡入：一旦淡入开始（waitingRef 立刻置 false），后面再来的
+   * isPlaying / onLoad 信号（seek 完成后恢复、重缓冲结束）只当普通事件忽略。
+   * 早先的判断放在「淡入跑完」之后，于是淡入进行中被第二个信号打断就会
+   * 出现 0.04 → 0 → 0.04 的音量回头（2.10.44 日志里能直接看到）。
+   */
+  const waitingRef = useRef(false);
+
+  const stopFade = useCallback(() => {
+    seqRef.current += 1;
+    for (const timer of timersRef.current) {
+      clearTimeout(timer);
+    }
+    timersRef.current = [];
+  }, []);
+
+  const fadeIn = useCallback(
+    (reason: string) => {
+      if (!waitingRef.current) {
+        // 已经不在等信号了（淡入进行中或已经跑完）：再淡入一次只会听成「声音突然小下去又上来」
+        diag('fade-skip', `reason=${reason} not-waiting`);
+        return;
+      }
+      waitingRef.current = false;
+      stopFade();
+      const seq = seqRef.current;
+      diag('fade-start', `reason=${reason} at=${Date.now()}`);
+      setVolume(0);
+      const steps = Math.max(1, Math.round(FADE_IN_MS / FADE_IN_STEP_MS));
+      for (let step = 1; step <= steps; step++) {
+        timersRef.current.push(
+          setTimeout(() => {
+            if (seqRef.current !== seq) {
+              return;
+            }
+            setVolume((APP_VOLUME * step) / steps);
+            if (step === steps) {
+              timersRef.current = [];
+              diag('fade-done', `volume=${APP_VOLUME} steps=${steps}`);
+            }
+          }, FADE_IN_STEP_MS * step),
+        );
+      }
+    },
+    [stopFade],
+  );
+
+  // 起播 / 换源：先保持静音，等「真的出声」的信号再淡入。
+  // 静音这段顺带把 EQ 挂载（AudioEffect 启用）也盖住了，它的瞬态也在无声区间里。
+  useEffect(() => {
+    if (paused) {
+      stopFade();
+      waitingRef.current = true;
+      setVolume(0);
+      diag('fade-hold', `paused src=${shortUri(sourceUri)}`);
+      return;
+    }
+    stopFade();
+    waitingRef.current = true;
+    setVolume(0);
+    diag('fade-hold', `playing-wait-signal src=${shortUri(sourceUri)}`);
+    const fallback = setTimeout(() => fadeIn('timeout'), FADE_START_FALLBACK_MS);
+    timersRef.current.push(fallback);
+  }, [paused, sourceUri, stopFade, fadeIn]);
+
+  // playSeq 来自原生：onIsPlayingChanged(true) / onLoad 各推一次，代表音频真的开始输出了
+  useEffect(() => {
+    if (paused || playSeq === 0) {
+      return;
+    }
+    fadeIn(`signal#${playSeq}`);
+  }, [playSeq, paused, fadeIn]);
+
+  // 卸载时把没跑完的淡入停掉，避免往已卸载组件里 setState
+  useEffect(() => stopFade, [stopFade]);
+
+  return volume;
+}
+
+/** react-native-video 的「播放状态变化」事件（原生 isPlaying 翻转时投递）。 */
+type PlaybackStateEvent = Parameters<
+  NonNullable<React.ComponentProps<typeof Video>['onPlaybackStateChanged']>
+>[0];
+
+/** react-native-video 的「就绪」事件（播放器准备完成后的首个进度回调）。 */
+type LoadEvent = Parameters<
+  NonNullable<React.ComponentProps<typeof Video>['onLoad']>
+>[0];
+
+type PlaybackVideoProps = Pick<
+  React.ComponentProps<typeof Video>,
+  | 'source'
+  | 'paused'
+  | 'repeat'
+  | 'progressUpdateInterval'
+  | 'onLoad'
+  | 'onProgress'
+  | 'onEnd'
+  | 'onBuffer'
+  | 'onError'
+  | 'onAudioFocusChanged'
+  | 'onPlaybackStateChanged'
+> & {
+  videoRef: React.RefObject<VideoRef | null>;
+};
+
+/**
+ * 真正挂到 RNV 上的隐藏播放器。
+ *
+ * 单独拆出来是为了「淡入时只重渲染这一小块」：音量每 20ms 变一次，如果直接放在
+ * PlayerProvider 里 setState，会把整棵播放状态树（以及所有 usePlayer 的页面）一起重渲染。
+ */
+function PlaybackVideo({
+  videoRef,
+  source,
+  paused,
+  onLoad,
+  onPlaybackStateChanged,
+  ...rest
+}: PlaybackVideoProps) {
+  // 原生每报一次「真的出声了」（onIsPlayingChanged(true) 或 onLoad）就 +1，
+  // 让淡入踩在音频开始输出的那一刻，而不是踩在「请求播放」的那一刻
+  const [playSeq, setPlaySeq] = useState(0);
+  const playSeqRef = useRef(0);
+  const sourceUri = typeof source?.uri === 'string' ? source.uri : '';
+  const volume = useFadeVolume(!!paused, sourceUri, playSeq);
+  const bumpPlaySeq = useCallback((reason: string) => {
+    playSeqRef.current += 1;
+    diag('fade-sig', `${reason} seq=${playSeqRef.current} t=${Date.now()}`);
+    setPlaySeq(playSeqRef.current);
+  }, []);
+  // 记录 JS 侧「请求播放/暂停」的时刻，和上面的原生回调对表就能看出静音窗口有多长
+  useEffect(() => {
+    diag('play-prop', `paused=${paused} src=${shortUri(sourceUri)} t=${Date.now()}`);
+  }, [paused, sourceUri]);
+  const handlePlaybackStateChanged = useCallback(
+    (event: PlaybackStateEvent) => {
+      if (event?.isPlaying) {
+        bumpPlaySeq('native-isPlaying');
+      }
+      onPlaybackStateChanged?.(event);
+    },
+    [bumpPlaySeq, onPlaybackStateChanged],
+  );
+  const handleLoad = useCallback(
+    (event: LoadEvent) => {
+      // 暂停状态下就绪（比如只恢复了封面/时长）不能淡入，否则会在暂停时把音量抬起来
+      if (!paused) {
+        bumpPlaySeq('native-load');
+      }
+      onLoad?.(event);
+    },
+    [bumpPlaySeq, onLoad, paused],
+  );
+  return (
+    <Video
+      ref={videoRef}
+      source={source}
+      paused={paused}
+      {...rest}
+      // 音量由本组件独占（见 useFadeVolume），别从外面再传一份
+      volume={volume}
+      onLoad={handleLoad}
+      onPlaybackStateChanged={handlePlaybackStateChanged}
+      playInBackground
+      // RNV 在后台申请音频焦点可能被系统拒绝，拒绝后 playWhenReady 会停在 false
+      // 表现为「通知栏在走进度、却没声音」。焦点改由前台服务自己管理，不再走 RNV 的门禁
+      disableFocus
+      style={styles.hiddenVideo}
+    />
   );
 }
 

@@ -946,7 +946,7 @@ export function LyricsEditorScreen({navigation, route}: Props) {
       // 通知所有正在用歌词的地方重读（桌面歌词 / 歌词页），否则悬浮窗还是保存前的旧歌词
       bumpLyricsRevision();
       setDirty(false);
-      // 歌词统一存公共目录 Download/YWZPlayer/lyrics（原生 getLyricsDir 保证，没权限才退回 App 目录）
+      // 歌词固定存公共目录 Download/YWZPlayer/lyrics（无需「所有文件访问」权限）
       const savedDir = path.slice(0, Math.max(0, path.lastIndexOf('/')));
       diag(
         'lyrics-editor',
@@ -960,8 +960,7 @@ export function LyricsEditorScreen({navigation, route}: Props) {
             // Android 弹窗最多 3 个按钮：打开目录 / 继续编辑 / 返回歌词页
             text: '打开目录',
             onPress: () => {
-              // 打开实际保存目录；若退回 Android/data（没「所有文件访问」），
-              // openLyricsDirectory 会说明原因并引导去授权，而不是只丢一句「打不开」。
+              // 固定打开公共歌词目录（不再可能是 Android/data）
               openLyricsDirectory(savedDir).catch(error => {
                 diag('lyrics-editor', `打开目录失败：${String(error)}`);
                 ToastAndroid.show('打开目录失败', ToastAndroid.SHORT);
@@ -977,7 +976,7 @@ export function LyricsEditorScreen({navigation, route}: Props) {
       diag('lyrics-editor', `保存失败：song=${song.title} error=${message}`);
       Alert.alert(
         '保存失败',
-        `${message}\n\n新版统一保存到 Download/YWZPlayer/lyrics（有「所有文件访问权限」才能写公共目录，没授权时安卓会回退到 App 私有目录）；「设置 → 所有文件访问权限」还会影响扫描歌曲目录里的 .lrc。`,
+        `${message}\n\n歌词固定保存到 Download/YWZPlayer/lyrics（无需「所有文件访问权限」，Android 10 及以上由系统媒体库接口写入）；请确认该目录没被系统清理或存储空间不足。`,
       );
     } finally {
       setSaving(false);

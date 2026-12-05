@@ -1,6 +1,6 @@
 {
   "name": "YWZPlayer",
-  "version": "2.10.35",
+  "version": "2.10.52",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
@@ -16,7 +16,7 @@
     "apk:all": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -AllAbis",
     "apk:debug": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -DebugBuild",
     "build:android": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -AllAbis",
-    "postinstall": "node scripts/patch-whisper-rn.mjs"
+    "postinstall": "node scripts/patch-whisper-rn.mjs && node scripts/patch-react-native-video.mjs"
   },
   "dependencies": {
     "@op-engineering/op-sqlite": "^15.1.6",
