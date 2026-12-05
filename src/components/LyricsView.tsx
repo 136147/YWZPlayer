@@ -39,8 +39,8 @@ export function useSongLyrics(song: Song | null, offsetMs = 0) {
     }
     setLoading(true);
     // 扫描结果可能过期：每次切到这首歌都重新探测歌词，顺序为
-    // App 内部歌词目录（保存后的 .ywzlrc）-> 歌曲同目录（.ywzlrc 优先）-> 扫描到的 lrcPath，
-    // 这样编辑页保存到内部目录后返回歌词页就能立刻看到新文件。
+    // 歌词目录（Download/YWZPlayer/lyrics 的 .ywzlrc）-> 歌曲同目录（.ywzlrc 优先）-> 扫描到的 lrcPath，
+    // 这样编辑页保存后返回歌词页就能立刻看到新文件。
     const resolvePath = async (): Promise<string | null> => {
       const stored = await findStoredLyrics(song.path);
       if (stored) {

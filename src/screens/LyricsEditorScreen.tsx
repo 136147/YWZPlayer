@@ -22,7 +22,6 @@ import {
   exportLyricsLrc,
   loadLyricsDocument,
   saveYwzLyrics,
-  syncLyricsToPublicDir,
 } from '../services/lyricsFile';
 import {
   ASR_LANGUAGES,
@@ -52,7 +51,7 @@ const ENGINE_OPTIONS: {id: AsrEngine; label: string; note: string}[] = [
     note: '普通话 / 粤语 / 日语 / 英语；粤语识别明显更好，模型约 239MB',
   },
 ];
-import {getPublicLyricsDir, openDirectory, resolveModelFile} from '../services/scanner';
+import {openDirectory, resolveModelFile} from '../services/scanner';
 import {diag} from '../services/diag';
 import {bumpLyricsRevision} from '../services/lyricsRevision';
 import {
@@ -946,41 +945,31 @@ export function LyricsEditorScreen({navigation, route}: Props) {
       // 通知所有正在用歌词的地方重读（桌面歌词 / 歌词页），否则悬浮窗还是保存前的旧歌词
       bumpLyricsRevision();
       setDirty(false);
-      // 同步一份到公共目录 Download/YWZPlayer/lyrics：Android/data 系统文件管理器通常进不去
-      const publicDir = await syncLyricsToPublicDir().catch(() => null);
+      // 歌词统一存公共目录 Download/YWZPlayer/lyrics（原生 getLyricsDir 保证，没权限才退回 App 目录）
+      const savedDir = path.slice(0, Math.max(0, path.lastIndexOf('/')));
       diag(
         'lyrics-editor',
-        `保存歌词：song=${song.title} path=${path} lines=${lines.length}` +
-          ` publicDir=${publicDir ?? '(同步失败)'}`,
+        `保存歌词：song=${song.title} path=${path} lines=${lines.length} dir=${savedDir}`,
       );
       Alert.alert(
         '已保存',
-        `歌词已写入：\n${path}` +
-          (publicDir
-            ? `\n\n已同步导出到：\n${publicDir}`
-            : '\n\n同步到公共目录失败：可能未开启「所有文件访问」权限。'),
+        `歌词已写入：\n${path}`,
         [
           {
             // Android 弹窗最多 3 个按钮：打开目录 / 继续编辑 / 返回歌词页
             text: '打开目录',
             onPress: () => {
-              const fallbackDir =
-                path.slice(0, Math.max(0, path.lastIndexOf('/')));
-              // 公共目录 Download/YWZPlayer/lyrics 系统文件管理器可进入；
-              // 同步失败时也要问一次原生公共目录，最后才退回保存目录（Android/data 通常打不开）。
-              const target = publicDir
-                ? Promise.resolve(publicDir)
-                : getPublicLyricsDir().catch(() => null);
-              target
-                .then(dir => openDirectory(dir ?? fallbackDir))
+              // 直接打开实际保存目录（通常就是公共 Download/YWZPlayer/lyrics）；
+              // 万一退回 Android/data 下的 App 目录，原生 openDirectory 会自动换成公共目录。
+              openDirectory(savedDir)
                 .then(opened => {
                   diag(
                     'lyrics-editor',
-                    `打开目录：dir=${publicDir ?? '(同步失败)'} opened=${opened}`,
+                    `打开目录：dir=${savedDir} opened=${opened}`,
                   );
                   if (!opened) {
                     ToastAndroid.show(
-                      '系统文件管理器打不开该目录，歌词已同步到 Download/YWZPlayer/lyrics',
+                      '系统文件管理器打不开该目录',
                       ToastAndroid.SHORT,
                     );
                   }
@@ -1000,7 +989,7 @@ export function LyricsEditorScreen({navigation, route}: Props) {
       diag('lyrics-editor', `保存失败：song=${song.title} error=${message}`);
       Alert.alert(
         '保存失败',
-        `${message}\n\n如果提示 EPERM，说明歌曲目录没有写权限：新版会优先保存到 App 内部歌词目录，「设置 → 所有文件访问权限」只影响扫描歌曲目录里的 .lrc。`,
+        `${message}\n\n新版统一保存到 Download/YWZPlayer/lyrics（有「所有文件访问权限」才能写公共目录，没授权时安卓会回退到 App 私有目录）；「设置 → 所有文件访问权限」还会影响扫描歌曲目录里的 .lrc。`,
       );
     } finally {
       setSaving(false);
@@ -1022,14 +1011,7 @@ export function LyricsEditorScreen({navigation, route}: Props) {
       );
       const path = await exportLyricsLrc(song, document);
       bumpLyricsRevision();
-      const publicDir = await syncLyricsToPublicDir().catch(() => null);
-      Alert.alert(
-        '已导出 LRC',
-        `${path}` +
-          (publicDir
-            ? `\n\n已同步导出到：\n${publicDir}`
-            : '\n\n同步到公共目录失败：可能未开启「所有文件访问」权限。'),
-      );
+      Alert.alert('已导出 LRC', `已保存到：\n${path}`);
     } catch (error) {
       Alert.alert('导出失败', String((error as Error)?.message ?? error));
     }

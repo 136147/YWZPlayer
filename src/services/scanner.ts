@@ -23,17 +23,17 @@ interface MusicScannerNative {
   setAtRoot(isRoot: boolean): void;
   /** 探测歌曲同目录下是否存在同名歌词（优先 .ywzlrc，其次 .lrc），返回绝对路径或 null */
   findLyrics(songPath: string): Promise<string | null>;
-  /** App 内部歌词目录（Android/data/<pkg>/files/lyrics），原生自动创建 */
+  /** 歌词存放目录（公共 Download/YWZPlayer/lyrics；没权限时原生回退 App 内部目录） */
   getLyricsDir(): Promise<string>;
-  /** 用系统文件管理器打开目录（传空串 = App 内部歌词目录）；无法打开返回 false */
+  /** 用系统文件管理器打开目录（传空串 = 歌词目录）；无法打开返回 false */
   openDirectory(path: string): Promise<boolean>;
   /** 公共歌词目录（Download/YWZPlayer/lyrics），原生自动创建 */
   getPublicLyricsDir(): Promise<string>;
-  /** 把内部歌词目录里的 .ywzlrc/.lrc 同步导出到公共目录，返回 {dir, copied} */
+  /** 把旧版内部歌词目录里的 .ywzlrc/.lrc 补导到公共目录，返回 {dir, copied} */
   syncLyricsToPublic(): Promise<{dir: string; copied: number}>;
-  /** 在 App 内部歌词目录查同名歌词（优先 .ywzlrc，其次 .lrc），返回绝对路径或 null */
+  /** 在歌词目录查同名歌词（优先 .ywzlrc，其次 .lrc），返回绝对路径或 null */
   findStoredLyrics(songPath: string): Promise<string | null>;
-  /** 本地歌词库列表（内部歌词目录里 .ywzlrc/.lrc），按修改时间倒序 */
+  /** 本地歌词库列表（歌词目录里只有 .ywzlrc），按修改时间倒序 */
   listLocalLyrics(): Promise<LocalLyricsEntry[]>;
   /** 删除某条本地歌词（绝对路径），同时删除公共目录里的同名导出拷贝 */
   deleteLyricsFile(path: string): Promise<{deleted: boolean; publicDeleted: boolean}>;
@@ -253,7 +253,7 @@ export async function cancelModelDownload(downloadId: number): Promise<void> {
  * 用于播放页/歌词页进入时重新确认歌词，兼容扫描之后才放入歌词文件的场景。
  * 模块不可用（Jest/未编译宿主）时返回 null。
  */
-/** App 内部歌词目录的绝对路径（原生自动创建） */
+/** 歌词目录的绝对路径（公共 Download/YWZPlayer/lyrics；没权限时原生回退内部目录） */
 export async function getLyricsDir(): Promise<string> {
   const scanner = requireScanner();
   return scanner.getLyricsDir();
@@ -261,7 +261,7 @@ export async function getLyricsDir(): Promise<string> {
 
 /**
  * 用系统文件管理器打开目录（歌词编辑页「打开目录」、设置页「本地歌词库」）。
- * 传空串 = App 内部歌词目录；原生会先精确打开，打不开再逐级回退。
+ * 传空串 = 歌词目录；原生会先精确打开，打不开再逐级回退。
  * 模块不可用或系统没有可处理的应用时返回 false，由调用方提示用户。
  */
 export async function openDirectory(path: string): Promise<boolean> {
@@ -283,13 +283,13 @@ export async function getPublicLyricsDir(): Promise<string> {
   return nativeScanner.getPublicLyricsDir();
 }
 
-/** 把内部歌词库同步导出到公共目录（Download/YWZPlayer/lyrics），返回 {dir, copied} */
+/** 把旧版内部歌词目录的残留同步到公共目录（Download/YWZPlayer/lyrics），返回 {dir, copied} */
 export async function syncLyricsToPublic(): Promise<{dir: string; copied: number}> {
   const scanner = requireScanner();
   return scanner.syncLyricsToPublic();
 }
 
-/** 在 App 内部歌词目录查同名歌词；模块不可用时返回 null */
+/** 在歌词目录查同名歌词；模块不可用时返回 null */
 export async function findStoredLyrics(songPath: string): Promise<string | null> {
   if (!nativeScanner) {
     return null;
@@ -310,7 +310,7 @@ export interface LocalLyricsEntry {
   size: number;
   /** 最后修改时间（毫秒时间戳） */
   updatedAt: number;
-  /** 句数（.ywzlrc 数 startMs，.lrc 数时间标签行） */
+  /** 句数（.ywzlrc 数 startMs） */
   lineCount: number;
 }
 

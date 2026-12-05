@@ -19,15 +19,15 @@ import {
 /**
  * 歌词文件读写。
  *
- * 保存优先级（需求 13：歌曲目录常常没有写权限，保存会 EPERM）：
- * 1) App 内部歌词目录 `Android/data/<pkg>/files/lyrics/`（一定有权限）；
+ * 保存位置（统一放公共目录，避免 Android/data 没权限、文件管理器进不去）：
+ * 1) `Download/YWZPlayer/lyrics/`（有「所有文件访问」权限时直写；没有权限时原生回退 App 内部目录）；
  * 2) 回退到歌曲同目录（有「所有文件访问」权限时仍然可用）。
- * 读取顺序：内部目录 -> 歌曲目录 -> 扫描时缓存的 lrcPath。
+ * 读取顺序：公共歌词目录 -> 歌曲目录 -> 扫描时缓存的 lrcPath。
  */
 
 let lyricsDirPromise: Promise<string> | null = null;
 
-/** App 内部歌词目录的绝对路径（原生自动创建） */
+/** 歌词存放目录（公共 Download/YWZPlayer/lyrics；没权限时原生回退 App 内部目录） */
 export function appLyricsDir(): Promise<string> {
   if (!lyricsDirPromise) {
     lyricsDirPromise = getLyricsDir().catch(error => {
@@ -38,14 +38,14 @@ export function appLyricsDir(): Promise<string> {
   return lyricsDirPromise;
 }
 
-/** 歌曲文件主名（不含目录与后缀），用作内部歌词文件名 */
+/** 歌曲文件主名（不含目录与后缀），用作歌词文件名 */
 export function lyricsBaseName(song: Song): string {
   const name = song.path.split(/[\\/]/).pop() ?? 'lyrics';
   const dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(0, dot) : name || 'lyrics';
 }
 
-/** App 内部歌词路径 */
+/** 歌曲的歌词路径（.ywzlrc 打轴文件与 .lrc 导出副本同目录） */
 export async function lyricsPathForSong(
   song: Song,
   extension: '.ywzlrc' | '.lrc',
@@ -64,7 +64,7 @@ export function siblingLyricsPath(
   return `${base}${extension}`;
 }
 
-/** 按优先级找已有歌词：内部目录 -> 扫描缓存 -> 歌曲目录 */
+/** 按优先级找已有歌词：歌词目录 -> 扫描缓存 -> 歌曲目录 */
 export async function resolveLyricsPath(song: Song): Promise<string | null> {
   const stored = await findStoredLyrics(song.path);
   if (stored) {
@@ -106,7 +106,7 @@ export async function loadLyricsDocument(song: Song): Promise<LoadedLyricsDocume
   return {document: lrcToYwzDocument(content, meta), path, source: 'lrc'};
 }
 
-/** 保存 `.ywzlrc`：优先 App 内部目录，失败回退歌曲同目录；返回实际路径 */
+/** 保存 `.ywzlrc`：写公共歌词目录，失败回退歌曲同目录；返回实际路径 */
 export async function saveYwzLyrics(
   song: Song,
   document: YwzLyricsDocument,
@@ -122,14 +122,14 @@ export async function saveYwzLyrics(
     await writeLyricsTextFile(path, content);
     return path;
   } catch (error) {
-    console.warn('[YWZPlayer] App 内部歌词目录保存失败，回退歌曲目录', error);
+    console.warn('[YWZPlayer] 歌词目录保存失败，回退歌曲目录', error);
     const fallback = siblingLyricsPath(song, '.ywzlrc');
     await writeLyricsTextFile(fallback, content);
     return fallback;
   }
 }
 
-/** 导出标准 `.lrc`（给别的播放器用）：同样优先 App 内部目录；返回实际路径 */
+/** 导出标准 `.lrc`（给别的播放器用）：写公共歌词目录，失败回退歌曲同目录 */
 export async function exportLyricsLrc(
   song: Song,
   document: YwzLyricsDocument,
@@ -140,7 +140,7 @@ export async function exportLyricsLrc(
     await writeLyricsTextFile(path, content);
     return path;
   } catch (error) {
-    console.warn('[YWZPlayer] App 内部歌词目录导出失败，回退歌曲目录', error);
+    console.warn('[YWZPlayer] 歌词目录导出失败，回退歌曲目录', error);
     const fallback = siblingLyricsPath(song, '.lrc');
     await writeLyricsTextFile(fallback, content);
     return fallback;
@@ -148,8 +148,8 @@ export async function exportLyricsLrc(
 }
 
 /**
- * 把内部歌词库同步导出到公共目录 `Download/YWZPlayer/lyrics`。
- * 系统「文件管理」可以直接浏览公共目录（Android/data 在 Android 11+ 通常进不去），
+ * 把旧版残留在 App 内部目录里的歌词补导到公共目录 `Download/YWZPlayer/lyrics`。
+ * 现在保存位置本身就是公共目录（原生 getLyricsDir 负责迁移），这里只是兜底；
  * 返回公共目录绝对路径；未授予「所有文件访问」时会被原生拒绝并抛错。
  */
 export async function syncLyricsToPublicDir(): Promise<string> {

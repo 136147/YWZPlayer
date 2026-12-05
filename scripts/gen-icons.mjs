@@ -69,6 +69,9 @@ const ICONS = {
   skip_next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
   play_arrow: 'M8 5v14l11-7z',
   pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
+  // 本地歌词库右上角「打开存放目录」
+  folder_open:
+    'M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z',
 };
 
 const VIEWBOX = 24;

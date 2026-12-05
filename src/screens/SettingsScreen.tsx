@@ -645,7 +645,7 @@ export function SettingsScreen() {
 
         <Row
           label="本地歌词库"
-          hint="管理 App 内的歌曲歌词：查看列表、修改内容、重命名或删除；同时同步导出到 Download/YWZPlayer/lyrics"
+          hint="歌词统一存放在 Download/YWZPlayer/lyrics，这里只列打轴的 .ywzlrc：查看、修改、重命名或删除"
           onPress={() => navigation.navigate('LocalLyrics')}
           right={
             <View style={styles.valueRight}>

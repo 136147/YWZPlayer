@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  ToastAndroid,
   View,
 } from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -19,10 +20,14 @@ import {usePlayer} from '../state/PlayerContext';
 import {useLibrary} from '../state/LibraryContext';
 import {useTheme} from '../theme/theme';
 import arrowBackIcon from '../assets/icons/arrow_back.png';
+import folderOpenIcon from '../assets/icons/folder_open.png';
 import {IconButton, PrimaryButton, Screen} from '../components/Common';
 import {
   deleteLyricsFile,
+  getLyricsDir,
+  getPublicLyricsDir,
   listLocalLyrics,
+  openDirectory,
   readLyricsFile,
   renameLocalLyricsFile,
   writeLocalLyricsFile,
@@ -91,6 +96,23 @@ export function LocalLyricsScreen({navigation}: Props) {
     setRefreshing(true);
     load().catch(() => setRefreshing(false));
   };
+
+  /** 右上角文件夹按钮：跳系统文件管理器打开歌词存放目录（Download/YWZPlayer/lyrics） */
+  const openLyricsDir = useCallback(async () => {
+    try {
+      const dir = await getLyricsDir();
+      const opened = await openDirectory(dir);
+      if (!opened) {
+        ToastAndroid.show('系统文件管理器打不开该目录', ToastAndroid.SHORT);
+      }
+    } catch {
+      const fallback = await getPublicLyricsDir().catch(() => '');
+      const opened = fallback ? await openDirectory(fallback) : false;
+      if (!opened) {
+        ToastAndroid.show('打开目录失败', ToastAndroid.SHORT);
+      }
+    }
+  }, []);
 
   const openEditor = async (entry: LocalLyricsEntry) => {
     setEditing(entry);
@@ -209,12 +231,17 @@ export function LocalLyricsScreen({navigation}: Props) {
             本地歌词库
           </Text>
           <Text style={{color: colors.textDim, fontSize: fs(11), marginTop: 2}}>
-            {loading
-              ? '读取中…'
-              : `${items.length} 条 · 「制作」进打轴界面，「文本」直接改内容`}
+            {loading ? '读取中…' : `${items.length} 条`}
           </Text>
         </View>
-        <View style={{width: 40}} />
+        <IconButton
+          icon={folderOpenIcon}
+          iconSize={22}
+          size={40}
+          color={colors.textDim}
+          accessibilityLabel="打开歌词存放目录"
+          onPress={openLyricsDir}
+        />
       </View>
 
       {loading ? (
@@ -247,7 +274,6 @@ export function LocalLyricsScreen({navigation}: Props) {
           }
           contentContainerStyle={styles.listContent}>
           {items.map(entry => {
-            const isYwz = entry.fileName.toLowerCase().endsWith(YWZ_LYRICS_EXTENSION);
             return (
               <View
                 key={entry.path}
@@ -266,9 +292,7 @@ export function LocalLyricsScreen({navigation}: Props) {
                       styles.badge,
                       {backgroundColor: colors.surfaceHigh, borderColor: colors.border},
                     ]}>
-                    <Text style={{color: colors.textDim, fontSize: fs(10)}}>
-                      {isYwz ? 'YWZ' : 'LRC'}
-                    </Text>
+                    <Text style={{color: colors.textDim, fontSize: fs(10)}}>YWZ</Text>
                   </View>
                 </View>
                 <Text style={{color: colors.textFaint, fontSize: fs(11), marginTop: 4}}>
