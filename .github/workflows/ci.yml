@@ -56,7 +56,17 @@ jobs:
           SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | tail -1)"
           echo "sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.1.0" "ndk;27.1.12297006" "cmake;3.22.1"
+          # 镜像源偶发超时会让 sdkmanager 直接 exit 1（run 47480380906 里这步就重跑过很久），
+          # 这里最多重试 3 次；--install 本身幂等，已装好的包会立刻返回。
+          for i in 1 2 3; do
+            if "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.1.0" "ndk;27.1.12297006" "cmake;3.22.1"; then
+              exit 0
+            fi
+            echo "::warning::sdkmanager 第 $i 次失败，5 秒后重试"
+            sleep 5
+          done
+          exit 1
+
 
       - name: 安装 Node
         uses: actions/setup-node@v7
@@ -69,7 +79,31 @@ jobs:
 
       - name: 编译 Debug 包
         run: |
-          set -euo pipefail
+          set -uo pipefail
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --console=plain
+          LOG="${RUNNER_TEMP:-/tmp}/gradle-debug.log"
+
+          build() {
+            echo "== ./gradlew assembleDebug $1 =="
+            ./gradlew assembleDebug --no-daemon --stacktrace --console=plain $1 > "$LOG" 2>&1
+          }
+
+          status=0
+          build "" && status=0 || status=$?
+          if [ "$status" -ne 0 ]; then
+            tail -n 120 "$LOG"
+            echo "::warning::第一次 assembleDebug 失败（exit $status），刷新依赖后重试一次"
+            build "--refresh-dependencies" && status=0 || status=$?
+          fi
+
+          if [ "$status" -ne 0 ]; then
+            tail -n 120 "$LOG"
+            # 动作日志（/jobs/<id>/logs）从 API 抓不到（重定向后 fetch failed），
+            # 这里把最后 10 行打成 error 注解——注解可以通过 API 直接读到，方便定位。
+            tail -n 10 "$LOG" | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit "$status"
+          fi
+          echo "BUILD SUCCESSFUL"
