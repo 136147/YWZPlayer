@@ -177,11 +177,9 @@ final class DesktopLyricsController {
     private static boolean playing = false;
 
     private static int currentIndex = -2;
-    /** 双行模式当前显示的「一对」：pairBase 顶行，pairBottom 底行（-1 = 没有下一句） */
+    /** 双行模式当前显示的「一组」：pairBase 顶行，pairBottom 底行（-1 = 没有下一句） */
     private static int pairBase = -1;
     private static int pairBottom = -1;
-    /** 上一帧是否处在「两句之间的间隔」：间隔里保持这一对可见，下一句到点后再重新成对。 */
-    private static boolean gapHoldingPair = false;
     private static int offsetX = -1;
     private static int offsetY = -1;
     private static boolean enabled = false;
@@ -2227,60 +2225,76 @@ final class DesktopLyricsController {
     }
 
     /**
-     * 双行显示：一对两句，顶行=当前对的第一句、底行=紧跟的那句非空歌词；
-     * 第一句唱完由底行接着按自己的时间戳逐字渲染，第二句唱完才换下一对。
+     * 双行显示：歌词按「非空行序号」两两成组（第 0+1 句、第 2+3 句……），
+     * 顶行=组内第一句、底行=组内第二句；组内第一句唱完由底行接着按自己的时间戳逐字渲染，
+     * 两句都渲染完、下一组第一句真正开始才换组。
      * 逐字裁切按文字实际左右边界（见 LyricLineView.onDraw），右对齐的底行不会晚一拍。
      *
      * 两句之间的间隔（.ywzlrc 显式 endMs 与下一句 start 相隔 ≥ GAP_HOLD_MS）里没有「正在唱」的句子，
-     * 这里不能让两行清空（用户反馈：间隔 17s 时悬浮窗整块空白），也不能一直停在旧的一对上
-     * （对末那句唱完后要等很久，最近的下一句却迟迟不显示）。所以间隔里固定取
-     * 「刚唱完的最后一句 + 最近的下一句」：顶行显示前者、底行显示后者，两行都渲染着，
-     * 等下一句真正开始（afterGap）再照旧从它开始重新成对，保持「两句渲染完才换对」的节奏。
+     * 这里保持当前组不动（组内两句都渲染着），等下一组第一句到点再整体换组——
+     * 旧实现会在间隔结束时「从下一句重新成对」，把底行那句顶到顶行，导致有间隔的歌词底行永远
+     * 拿不到逐字（用户反馈：第二句一到播放就跳到第一行）。
+     *
+     * 组号只由播放位置决定，拖动进度条/换歌不需要额外的状态复位（currentIndex=-2 只是触发重绘）。
      */
     private static int displayIndex() {
         int index = renderIndex();
         if (!twoLines) {
             pairBase = -1;
             pairBottom = -1;
-            gapHoldingPair = false;
             return index;
         }
-        if (index < 0) {
-            int gapIndex = findLineIndex(animatedPositionMs());
-            if (gapIndex < 0) {
-                // 还没唱到第一句：保持原来的歌名/首句占位
-                pairBase = -1;
-                pairBottom = -1;
-                gapHoldingPair = false;
-                return -1;
-            }
-            // 间隔里不留白、也不停在旧的一对上：顶行=刚唱完的最后一句，底行=最近的下一句。
-            // 同一对的两句都渲染完才换，所以这两行会一直显示到下一句真正开始（避免长时间空白、
-            // 也避免「对末那句唱完后的长间隔里一直显示两句更早的歌词，最近的下一句迟迟不出现」）。
-            int hold = previousNonEmptyIndex(gapIndex);
-            pairBase = hold >= 0 ? hold : gapIndex;
-            pairBottom = nextNonEmptyIndex(gapIndex + 1);
-            gapHoldingPair = true;
+        // 间隔里 renderIndex() 返回 -1，此时按「最后一句已开始的歌词」继续算组号，让当前组保持显示
+        int lineIndex = index >= 0 ? index : findLineIndex(animatedPositionMs());
+        if (lineIndex < 0) {
+            // 还没唱到第一句：保持原来的歌名/首句占位
+            pairBase = -1;
+            pairBottom = -1;
+            return index;
+        }
+        int ordinal = nonEmptyOrdinalUpTo(lineIndex);
+        if (ordinal < 0) {
+            // 一句非空歌词都没有（纯间奏）：退回单句占位，别把两行都清空
+            pairBase = lineIndex;
+            pairBottom = nextNonEmptyIndex(lineIndex + 1);
             return pairBase;
         }
-        boolean afterGap = gapHoldingPair;
-        gapHoldingPair = false;
-        // 换歌/拖动进度条（currentIndex 被置 -2）、播到本对最后一句之后才换下一对；
-        // 间隔结束后的第一句也照旧从它开始重新成对，保持原来的显示节奏。
-        if (currentIndex < 0 || afterGap || index < pairBase || index > pairBottom) {
-            pairBase = index;
-            pairBottom = nextNonEmptyIndex(index + 1);
-        }
+        int groupStart = ordinal - (ordinal % 2);
+        int base = indexOfNonEmptyOrdinal(groupStart);
+        pairBase = base >= 0 ? base : lineIndex;
+        pairBottom = nextNonEmptyIndex(pairBase + 1);
         return pairBase;
     }
 
-    /** 从 from 往前找第一句非空歌词的句号（间隔里保持这一对时用），找不到返回 -1。 */
-    private static int previousNonEmptyIndex(int from) {
+    /** 非空歌词的序号（0 起）：lineIndex 是间奏空行时按它前面最近的非空行算；一句非空都没有返回 -1。 */
+    private static int nonEmptyOrdinalUpTo(int lineIndex) {
+        int ordinal = -1;
         synchronized (LINES) {
-            for (int i = Math.min(from, LINES.size() - 1); i >= 0; i--) {
+            int limit = Math.min(lineIndex, LINES.size() - 1);
+            for (int i = 0; i <= limit; i++) {
                 String line = LINES.get(i);
                 if (line != null && line.length() > 0) {
-                    return i;
+                    ordinal++;
+                }
+            }
+        }
+        return ordinal;
+    }
+
+    /** 非空歌词序号 -> 行号；越界返回 -1。 */
+    private static int indexOfNonEmptyOrdinal(int ordinal) {
+        if (ordinal < 0) {
+            return -1;
+        }
+        int seen = 0;
+        synchronized (LINES) {
+            for (int i = 0; i < LINES.size(); i++) {
+                String line = LINES.get(i);
+                if (line != null && line.length() > 0) {
+                    if (seen == ordinal) {
+                        return i;
+                    }
+                    seen++;
                 }
             }
         }
