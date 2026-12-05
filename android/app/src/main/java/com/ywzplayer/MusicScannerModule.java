@@ -3,15 +3,19 @@ package com.ywzplayer;
 import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentUris;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.AssetManager;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.provider.DocumentsContract;
 
 import androidx.annotation.NonNull;
 
@@ -24,9 +28,15 @@ import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.bridge.WritableArray;
 import com.facebook.react.bridge.WritableMap;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -87,6 +97,443 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
             promise.resolve(lrc == null ? null : lrc.getAbsolutePath());
         } catch (Exception e) {
             promise.reject("FIND_LYRICS_FAILED", e);
+        }
+    }
+
+    /**
+     * App 内部歌词目录（Android/data/<pkg>/files/lyrics）。
+     * 保存/读取优先走这里：歌曲目录在没开「所有文件访问」时写入会 EPERM。
+     */
+    @ReactMethod
+    public void getLyricsDir(Promise promise) {
+        try {
+            promise.resolve(ensureLyricsDir(getReactApplicationContext()).getAbsolutePath());
+        } catch (Exception e) {
+            promise.reject("LYRICS_DIR_FAILED", e);
+        }
+    }
+
+    /**
+     * 用系统文件管理器打开目录（「打开保存目录」「打开本地歌词库」）。
+     * 传空串打开 App 内部歌词目录；Android 11+ 系统文件管理器对 Android/data 有限制，
+     * 这里先精确打开目标目录，不行再逐级回退到上级目录，尽量让用户落到能看见文件的位置。
+     */
+    @ReactMethod
+    public void openDirectory(String path, Promise promise) {
+        ReactApplicationContext ctx = getReactApplicationContext();
+        try {
+            File target;
+            if (path == null || path.isEmpty()) {
+                target = ensureLyricsDir(ctx);
+            } else {
+                target = new File(path);
+            }
+            // Android 11+ 的系统文件管理器进不了 Android/data、Android/obb：这种路径点了也是空白/被拦，
+            // 用户观感就是「没反应」。直接换成公共歌词目录（Download/YWZPlayer/lyrics）。
+            if (isRestrictedPath(target.getAbsolutePath())) {
+                File publicDir = publicLyricsDir(ctx);
+                DiagModule.write(ctx, "scanner",
+                        "open-directory fallback path=" + target.getAbsolutePath()
+                                + " restricted=true public=" + publicDir.getAbsolutePath());
+                target = publicDir;
+            }
+            if (!target.exists() && !target.mkdirs()) {
+                DiagModule.write(ctx, "scanner",
+                        "open-directory mkdirs-failed path=" + target.getAbsolutePath());
+                promise.resolve(false);
+                return;
+            }
+            boolean opened = openSystemDirectory(ctx, target);
+            DiagModule.write(ctx, "scanner",
+                    "open-directory path=" + target.getAbsolutePath() + " opened=" + opened);
+            promise.resolve(opened);
+        } catch (Exception e) {
+            DiagModule.write(ctx, "scanner", "open-directory failed path=" + path + " error=" + e);
+            promise.reject("OPEN_DIRECTORY_FAILED", e);
+        }
+    }
+
+    /** Android 11+ 系统文件管理器不能浏览的目录：应用专属外部目录（Android/data、Android/obb）。 */
+    private static boolean isRestrictedPath(String absolutePath) {
+        return absolutePath.contains("/Android/data/") || absolutePath.endsWith("/Android/data")
+                || absolutePath.contains("/Android/obb/") || absolutePath.endsWith("/Android/obb");
+    }
+
+    /** 逐级尝试用系统的「文件」应用打开目录；全部失败返回 false。 */
+    private static boolean openSystemDirectory(Context ctx, File dir) {
+        if (dir == null) {
+            return false;
+        }
+        String root = Environment.getExternalStorageDirectory().getAbsolutePath();
+        String absolute = dir.getAbsolutePath();
+        if (!absolute.startsWith(root)) {
+            // App 私有目录（/data/user/0/...）系统文件管理器无法浏览
+            return false;
+        }
+        String relative = absolute.substring(root.length());
+        if (relative.startsWith("/")) {
+            relative = relative.substring(1);
+        }
+        String candidate = relative;
+        while (true) {
+            if (openDocumentsDir(ctx, candidate)) {
+                return true;
+            }
+            int slash = candidate.lastIndexOf('/');
+            if (slash < 0) {
+                break;
+            }
+            candidate = candidate.substring(0, slash);
+        }
+        return openDocumentsDir(ctx, "");
+    }
+
+    /** 让系统文件应用直接落到 externalstorage 的某个目录；意图无法处理时返回 false 交给上层回退。 */
+    private static boolean openDocumentsDir(Context ctx, String relative) {
+        try {
+            String docId = relative.isEmpty() ? "primary:" : "primary:" + relative;
+            Uri uri = DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents", docId);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            ctx.startActivity(intent);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 公共同步目录：Download/YWZPlayer/lyrics（系统文件管理器可直接进入，不像 Android/data 受限） */
+    private static File publicLyricsDir(Context context) {
+        // 直接用公共存储根目录拼 Download：部分编译环境的 Environment 常量不全，避免依赖它
+        File download = new File(Environment.getExternalStorageDirectory(), "Download");
+        return new File(download, "YWZPlayer/lyrics");
+    }
+
+    /** 公共歌词目录的绝对路径（不存在时创建） */
+    @ReactMethod
+    public void getPublicLyricsDir(Promise promise) {
+        try {
+            File dir = publicLyricsDir(getReactApplicationContext());
+            if (!dir.exists() && !dir.mkdirs()) {
+                promise.reject("PUBLIC_LYRICS_DIR_FAILED", "无法创建公共歌词目录：" + dir.getAbsolutePath());
+                return;
+            }
+            promise.resolve(dir.getAbsolutePath());
+        } catch (Exception e) {
+            promise.reject("PUBLIC_LYRICS_DIR_FAILED", e);
+        }
+    }
+
+    /**
+     * 把 App 内部歌词目录里的 .ywzlrc/.lrc 同步导出到公共目录（Download/YWZPlayer/lyrics）。
+     * 只复制新增/变更的文件（同名且大小一致、时间不旧就跳过），返回 {dir, copied}。
+     */
+    @ReactMethod
+    public void syncLyricsToPublic(Promise promise) {
+        Thread worker = new Thread(() -> {
+            try {
+                Context ctx = getReactApplicationContext();
+                File source = ensureLyricsDir(ctx);
+                File target = publicLyricsDir(ctx);
+                if (!target.exists() && !target.mkdirs()) {
+                    promise.reject("SYNC_LYRICS_FAILED", "无法创建公共歌词目录：" + target.getAbsolutePath());
+                    return;
+                }
+                int copied = 0;
+                File[] files = source.listFiles();
+                if (files != null) {
+                    for (File file : files) {
+                        String name = file.getName();
+                        if (!file.isFile() || !(name.endsWith(".ywzlrc") || name.endsWith(".lrc"))) {
+                            continue;
+                        }
+                        File out = new File(target, name);
+                        if (out.isFile() && out.length() == file.length()
+                            && out.lastModified() >= file.lastModified()) {
+                            continue;
+                        }
+                        copyFile(file, out);
+                        copied++;
+                    }
+                }
+                WritableMap map = Arguments.createMap();
+                map.putString("dir", target.getAbsolutePath());
+                map.putInt("copied", copied);
+                promise.resolve(map);
+            } catch (Exception e) {
+                promise.reject("SYNC_LYRICS_FAILED", e);
+            }
+        }, "ywzplayer-lyrics-sync");
+        worker.setPriority(Thread.MIN_PRIORITY + 1);
+        worker.start();
+    }
+
+    private static void copyFile(File source, File target) throws IOException {
+        try (FileInputStream in = new FileInputStream(source);
+             FileOutputStream out = new FileOutputStream(target)) {
+            byte[] buffer = new byte[8 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+        }
+        // 保留原始时间戳，下次同步可以按 mtime 跳过未变化的文件
+        target.setLastModified(source.lastModified());
+    }
+
+    /** 在 App 内部歌词目录里查同名歌词（.ywzlrc 优先，其次 .lrc），返回绝对路径或 null */
+    @ReactMethod
+    public void findStoredLyrics(String songPath, Promise promise) {
+        try {
+            File stored = findStoredLyricsFile(getReactApplicationContext(), songPath);
+            promise.resolve(stored == null ? null : stored.getAbsolutePath());
+        } catch (Exception e) {
+            promise.reject("FIND_STORED_LYRICS_FAILED", e);
+        }
+    }
+
+    // ===== 本地歌词库（列表 / 修改 / 重命名 / 删除）=====
+
+    /** 本地歌词库列表：App 内部歌词目录下的 .ywzlrc/.lrc，按修改时间倒序 */
+    @ReactMethod
+    public void listLocalLyrics(Promise promise) {
+        try {
+            Context ctx = getReactApplicationContext();
+            File dir = ensureLyricsDir(ctx);
+            File[] files = dir.listFiles();
+            List<File> items = new ArrayList<>();
+            if (files != null) {
+                for (File file : files) {
+                    if (file.isFile() && isLyricsName(file.getName())) {
+                        items.add(file);
+                    }
+                }
+            }
+            items.sort((left, right) -> Long.compare(right.lastModified(), left.lastModified()));
+            WritableArray array = Arguments.createArray();
+            for (File file : items) {
+                WritableMap map = Arguments.createMap();
+                map.putString("fileName", file.getName());
+                map.putString("path", file.getAbsolutePath());
+                map.putDouble("size", (double) file.length());
+                map.putDouble("updatedAt", (double) file.lastModified());
+                map.putInt("lineCount", countLyricLines(file));
+                array.pushMap(map);
+            }
+            promise.resolve(array);
+        } catch (Exception e) {
+            promise.reject("LIST_LOCAL_LYRICS_FAILED", e);
+        }
+    }
+
+    /** 删除任意一条本地歌词（绝对路径），同时删掉公共目录里的同名导出拷贝 */
+    @ReactMethod
+    public void deleteLyricsFile(String path, Promise promise) {
+        ReactApplicationContext ctx = getReactApplicationContext();
+        try {
+            File target = new File(path);
+            if (!isLyricsName(target.getName())) {
+                promise.reject("INVALID_LYRICS_PATH", "不是歌词文件：" + path);
+                return;
+            }
+            boolean deleted = target.delete();
+            boolean publicDeleted = deletePublicLyricsCopy(ctx, target.getName());
+            DiagModule.write(ctx, "scanner", "delete-lyrics path=" + path
+                    + " deleted=" + deleted + " publicDeleted=" + publicDeleted);
+            WritableMap map = Arguments.createMap();
+            map.putBoolean("deleted", deleted);
+            map.putBoolean("publicDeleted", publicDeleted);
+            promise.resolve(map);
+        } catch (Exception e) {
+            DiagModule.write(ctx, "scanner", "delete-lyrics failed path=" + path + " error=" + e);
+            promise.reject("DELETE_LYRICS_FAILED", e);
+        }
+    }
+
+    /** 重命名本地歌词库里的文件（同步公共目录：删旧拷贝、写新拷贝） */
+    @ReactMethod
+    public void renameLocalLyrics(String fileName, String newName, Promise promise) {
+        ReactApplicationContext ctx = getReactApplicationContext();
+        try {
+            File source = lyricsFileEntry(ctx, fileName);
+            if (source == null) {
+                promise.reject("INVALID_FILE_NAME", "非法歌词文件名：" + fileName);
+                return;
+            }
+            if (!source.isFile()) {
+                promise.reject("LYRICS_NOT_FOUND", "歌词不存在：" + fileName);
+                return;
+            }
+            String normalized = normalizeLyricsName(fileName, newName);
+            if (normalized == null) {
+                promise.reject("INVALID_FILE_NAME", "非法歌词文件名：" + newName);
+                return;
+            }
+            File target = new File(source.getParentFile(), normalized);
+            if (target.exists()) {
+                promise.reject("LYRICS_EXISTS", "已存在同名歌词：" + normalized);
+                return;
+            }
+            if (!source.renameTo(target)) {
+                promise.reject("RENAME_LYRICS_FAILED", "重命名失败：" + normalized);
+                return;
+            }
+            deletePublicLyricsCopy(ctx, fileName);
+            boolean publicCopied = copyLyricsToPublic(ctx, target);
+            WritableMap map = Arguments.createMap();
+            map.putString("fileName", normalized);
+            map.putString("path", target.getAbsolutePath());
+            map.putBoolean("publicCopied", publicCopied);
+            DiagModule.write(ctx, "scanner", "rename-lyrics from=" + fileName
+                    + " to=" + normalized + " publicCopied=" + publicCopied);
+            promise.resolve(map);
+        } catch (Exception e) {
+            promise.reject("RENAME_LYRICS_FAILED", e);
+        }
+    }
+
+    /** 覆盖写入本地歌词库里的文件（歌词文本编辑），同步公共目录 */
+    @ReactMethod
+    public void writeLocalLyrics(String fileName, String content, Promise promise) {
+        ReactApplicationContext ctx = getReactApplicationContext();
+        try {
+            File target = lyricsFileEntry(ctx, fileName);
+            if (target == null) {
+                promise.reject("INVALID_FILE_NAME", "非法歌词文件名：" + fileName);
+                return;
+            }
+            String text = content == null ? "" : content;
+            try (FileOutputStream out = new FileOutputStream(target)) {
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+            }
+            boolean publicCopied = copyLyricsToPublic(ctx, target);
+            WritableMap map = Arguments.createMap();
+            map.putString("path", target.getAbsolutePath());
+            map.putBoolean("publicCopied", publicCopied);
+            DiagModule.write(ctx, "scanner", "write-lyrics file=" + fileName
+                    + " bytes=" + target.length() + " publicCopied=" + publicCopied);
+            promise.resolve(map);
+        } catch (Exception e) {
+            promise.reject("WRITE_LYRICS_FAILED", e);
+        }
+    }
+
+    private static boolean isLyricsName(String name) {
+        if (name == null) {
+            return false;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".ywzlrc") || lower.endsWith(".lrc");
+    }
+
+    /** 校验文件名并返回内部歌词目录下的条目；带路径分隔符或非法后缀返回 null */
+    private static File lyricsFileEntry(Context ctx, String fileName) {
+        if (fileName == null) {
+            return null;
+        }
+        String name = fileName.trim();
+        if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.contains("..")) {
+            return null;
+        }
+        if (!isLyricsName(name)) {
+            return null;
+        }
+        return new File(ensureLyricsDir(ctx), name);
+    }
+
+    /** 新文件名规范化：没写后缀时沿用原后缀；后缀非法或为空返回 null */
+    private static String normalizeLyricsName(String oldName, String newName) {
+        if (newName == null) {
+            return null;
+        }
+        String name = newName.trim();
+        if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.contains("..")) {
+            return null;
+        }
+        if (!isLyricsName(name)) {
+            int dot = oldName.lastIndexOf('.');
+            if (dot < 0) {
+                return null;
+            }
+            name = name + oldName.substring(dot);
+        }
+        return isLyricsName(name) ? name : null;
+    }
+
+    private static int countLyricLines(File file) {
+        try (FileInputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] chunk = new byte[8 * 1024];
+            int read;
+            while ((read = in.read(chunk)) != -1) {
+                buffer.write(chunk, 0, read);
+            }
+            String text = buffer.toString("UTF-8");
+            if (isLyricsName(file.getName()) && file.getName().toLowerCase(Locale.ROOT).endsWith(".ywzlrc")) {
+                int count = 0;
+                int from = 0;
+                while (true) {
+                    int index = text.indexOf("\"startMs\"", from);
+                    if (index < 0) {
+                        break;
+                    }
+                    count++;
+                    from = index + 9;
+                }
+                return count;
+            }
+            int count = 0;
+            for (String line : text.split("\n")) {
+                String trimmed = line.trim();
+                if (trimmed.startsWith("[") && trimmed.contains("]")) {
+                    count++;
+                }
+            }
+            return count;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    /** 把内部歌词目录里的单个文件拷到公共目录（无权限/失败时返回 false，不抛） */
+    private static boolean copyLyricsToPublic(Context ctx, File file) {
+        try {
+            File publicDir = publicLyricsDir(ctx);
+            if (!publicDir.exists() && !publicDir.mkdirs()) {
+                return false;
+            }
+            copyFile(file, new File(publicDir, file.getName()));
+            return true;
+        } catch (Throwable t) {
+            DiagModule.write(ctx, "scanner", "copy-public-lyrics failed file=" + file.getName() + " error=" + t);
+            return false;
+        }
+    }
+
+    /** 删除公共目录里的同名歌词拷贝；本来就不存在也算成功 */
+    private static boolean deletePublicLyricsCopy(Context ctx, String fileName) {
+        try {
+            File copy = new File(publicLyricsDir(ctx), fileName);
+            return !copy.exists() || copy.delete();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 删除已下载的语音识别模型文件 */
+    @ReactMethod
+    public void deleteModelFile(String fileName, Promise promise) {
+        try {
+            Context ctx = getReactApplicationContext();
+            File base = ctx.getExternalFilesDir(null);
+            File dir = new File(base != null ? base : ctx.getFilesDir(), "models");
+            File file = new File(dir, fileName);
+            boolean deleted = !file.exists() || file.delete();
+            promise.resolve(deleted);
+        } catch (Exception e) {
+            promise.reject("DELETE_MODEL_FAILED", e);
         }
     }
 
@@ -571,6 +1018,211 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
     }
 
     // ---------------------------------------------------------------------
+    // 歌词编辑 / 语音识别辅助
+    // ---------------------------------------------------------------------
+
+    /** 歌词文件后缀查找优先级：自研 .ywzlrc 优先，其次旧 .lrc */
+    private static final String[] LYRIC_EXTENSIONS = {"ywzlrc", "lrc"};
+
+    /** 写入 UTF-8 文本（歌词编辑页保存 .ywzlrc 用）；父目录不存在会自动创建 */
+    @ReactMethod
+    public void writeTextFile(String path, String content, Promise promise) {
+        try {
+            if (path == null || path.isEmpty()) {
+                promise.reject("WRITE_TEXT_EMPTY_PATH", "path is empty");
+                return;
+            }
+            File file = new File(path);
+            File parent = file.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                promise.reject("WRITE_TEXT_MKDIR_FAILED",
+                        "cannot create " + parent.getAbsolutePath());
+                return;
+            }
+            byte[] bytes = content == null
+                    ? new byte[0]
+                    : content.getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                out.write(bytes);
+                out.flush();
+            }
+            promise.resolve(file.getAbsolutePath());
+        } catch (Exception e) {
+            promise.reject("WRITE_TEXT_FAILED", e);
+        }
+    }
+
+    /**
+     * 把 APK assets 里的文件复制到 cacheDir（whisper 模型用）。
+     * 目标已存在且大小一致时直接复用，避免每次识别都重拷 30MB。
+     */
+    @ReactMethod
+    public void copyAssetToCache(String assetPath, String fileName, Promise promise) {
+        try {
+            File target = new File(getReactApplicationContext().getCacheDir(), fileName);
+            AssetManager assets = getReactApplicationContext().getAssets();
+            long expected = 0;
+            try (InputStream probe = assets.open(assetPath)) {
+                byte[] probeBuffer = new byte[8192];
+                int read = probe.read(probeBuffer);
+                while (read != -1) {
+                    expected += read;
+                    read = probe.read(probeBuffer);
+                }
+            }
+            if (expected <= 0) {
+                promise.reject("COPY_ASSET_EMPTY", "asset is empty: " + assetPath);
+                return;
+            }
+            if (target.isFile() && target.length() == expected) {
+                promise.resolve(target.getAbsolutePath());
+                return;
+            }
+            File tmp = new File(target.getAbsolutePath() + ".tmp");
+            try (InputStream in = assets.open(assetPath);
+                 FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] buffer = new byte[65536];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, read);
+                }
+                out.flush();
+            }
+            if (target.exists() && !target.delete()) {
+                throw new Exception("cannot replace " + target.getAbsolutePath());
+            }
+            if (!tmp.renameTo(target)) {
+                throw new Exception("cannot rename to " + target.getAbsolutePath());
+            }
+            promise.resolve(target.getAbsolutePath());
+        } catch (Exception e) {
+            promise.reject("COPY_ASSET_FAILED", e);
+        }
+    }
+
+    /**
+     * 模型目录：优先 App 专属外部目录（文件管理里可见 Android/data/&lt;包名&gt;/files/models），
+     * 拿不到时退回内部 filesDir/models。
+     */
+    private static File modelDirectory(ReactApplicationContext context) {
+        File dir = context.getExternalFilesDir("models");
+        if (dir == null) {
+            dir = new File(context.getFilesDir(), "models");
+        }
+        if (!dir.exists() && !dir.mkdirs()) {
+            // 目录建不出来时让上层报错，避免写到错误位置还以为成功
+            return dir;
+        }
+        return dir;
+    }
+
+    /** 查询模型文件是否已经下载好；没有返回空串 */
+    @ReactMethod
+    public void resolveModelFile(String fileName, Promise promise) {
+        try {
+            File target = new File(modelDirectory(getReactApplicationContext()), fileName);
+            promise.resolve(target.isFile() && target.length() > 0 ? target.getAbsolutePath() : "");
+        } catch (Exception e) {
+            promise.reject("MODEL_PATH_FAILED", e);
+        }
+    }
+
+    /**
+     * 把模型下载到 App 专属目录（files/models），由前台服务 ModelDownloadService 负责：
+     * 通知栏带进度条、切后台/锁屏继续下、断点续传。
+     *
+     * 不用系统 DownloadManager：部分精简系统上 DownloadProvider 没注册，
+     * getSystemService(DOWNLOAD_SERVICE) 返回 null，下载会静默失败。
+     */
+    @ReactMethod
+    public void startModelDownload(String url, String fileName, String title, Promise promise) {
+        if (url == null || url.isEmpty() || fileName == null || fileName.isEmpty()) {
+            promise.reject("DOWNLOAD_INVALID", "url/fileName is empty");
+            return;
+        }
+        try {
+            ReactApplicationContext context = getReactApplicationContext();
+            File target = new File(modelDirectory(context), fileName);
+            if (target.isFile() && target.length() > 0) {
+                WritableMap done = Arguments.createMap();
+                done.putDouble("downloadId", -1d);
+                done.putString("path", target.getAbsolutePath());
+                promise.resolve(done);
+                return;
+            }
+            Intent intent = new Intent(context, ModelDownloadService.class);
+            intent.setAction(ModelDownloadService.ACTION_START);
+            intent.putExtra("url", url);
+            intent.putExtra("fileName", fileName);
+            intent.putExtra("title", title == null || title.isEmpty() ? fileName : title);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent);
+            } else {
+                context.startService(intent);
+            }
+            WritableMap result = Arguments.createMap();
+            result.putDouble("downloadId", (double) ModelDownloadService.jobIdFor(fileName));
+            result.putString("path", target.getAbsolutePath());
+            promise.resolve(result);
+        } catch (Exception e) {
+            promise.reject("DOWNLOAD_FAILED", e);
+        }
+    }
+
+    /** 查询下载任务进度（状态：pending/running/successful/failed） */
+    @ReactMethod
+    public void queryModelDownload(double downloadId, Promise promise) {
+        try {
+            Bundle state = ModelDownloadService.queryState(
+                    getReactApplicationContext(), (int) downloadId);
+            WritableMap map = Arguments.createMap();
+            map.putString("status", state.getString("status", "pending"));
+            map.putDouble("downloaded", (double) state.getLong("downloaded", 0L));
+            map.putDouble("total", (double) state.getLong("total", 0L));
+            String error = state.getString("error");
+            if (error != null) map.putString("error", error);
+            promise.resolve(map);
+        } catch (Exception e) {
+            promise.reject("DOWNLOAD_QUERY_FAILED", e);
+        }
+    }
+
+    /** 取消正在进行的模型下载 */
+    @ReactMethod
+    public void cancelModelDownload(double downloadId, Promise promise) {
+        try {
+            ModelDownloadService.requestCancel(
+                    getReactApplicationContext(), (int) downloadId);
+            promise.resolve(true);
+        } catch (Exception e) {
+            promise.reject("DOWNLOAD_CANCEL_FAILED", e);
+        }
+    }
+
+    /**
+     * 把音频解码成 16kHz 单声道 16bit WAV（whisper 识别前处理）。
+     * vocalEnhance=true 时用中置提取 + 120Hz 高通近似「人声增强」。
+     */
+    @ReactMethod
+    public void decodeAudioToWav(String inputPath, String outputPath, boolean vocalEnhance,
+                                 Promise promise) {
+        new Thread(() -> {
+            try {
+                AudioTranscoder.Result result =
+                        AudioTranscoder.decodeToWav(inputPath, outputPath, vocalEnhance);
+                WritableMap map = Arguments.createMap();
+                map.putString("path", result.path);
+                map.putInt("sampleRate", result.sampleRate);
+                map.putDouble("durationMs", result.durationMs);
+                map.putDouble("samples", result.samples);
+                promise.resolve(map);
+            } catch (Exception e) {
+                promise.reject("DECODE_AUDIO_FAILED", e);
+            }
+        }, "ywz-audio-transcode").start();
+    }
+
+    // ---------------------------------------------------------------------
     // 内部工具
     // ---------------------------------------------------------------------
 
@@ -601,9 +1253,12 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
                 return null;
             }
             String base = stripExtension(song.getName());
-            File direct = new File(dir, base + ".lrc");
-            if (direct.isFile() && direct.canRead()) {
-                return direct;
+            // 1) 精确同名：按后缀优先级 .ywzlrc -> .lrc
+            for (String extension : LYRIC_EXTENSIONS) {
+                File direct = new File(dir, base + "." + extension);
+                if (direct.isFile() && direct.canRead()) {
+                    return direct;
+                }
             }
             String dirKey = dir.getAbsolutePath();
             File[] siblings = dirCache.get(dirKey);
@@ -611,15 +1266,105 @@ public class MusicScannerModule extends ReactContextBaseJavaModule {
                 siblings = dir.listFiles();
                 dirCache.put(dirKey, siblings == null ? new File[0] : siblings);
             }
-            String target = (base + ".lrc").toLowerCase(Locale.ROOT);
-            for (File sibling : siblings) {
-                if (sibling.isFile()
-                    && sibling.getName().toLowerCase(Locale.ROOT).equals(target)
-                    && sibling.canRead()) {
-                    return sibling;
+            // 2) 大小写不敏感，同样是 .ywzlrc -> .lrc 优先级
+            for (String extension : LYRIC_EXTENSIONS) {
+                String target = (base + "." + extension).toLowerCase(Locale.ROOT);
+                for (File sibling : siblings) {
+                    if (sibling.isFile()
+                        && sibling.getName().toLowerCase(Locale.ROOT).equals(target)
+                        && sibling.canRead()) {
+                        return sibling;
+                    }
+                }
+            }
+            // 3) 兜底：忽略空格匹配。歌名里常带空格（“周杰伦 - 晴天”），歌词文件却常写成
+            // “周杰伦-晴天.lrc”或“周杰伦 晴天.lrc”，精确匹配会漏掉。两边都去掉空白字符
+            // （含全角空格 U+3000、NBSP）后再比一次，后缀同样按 .ywzlrc -> .lrc 优先。
+            String normalizedBase = stripWhitespaceForKey(base);
+            if (!normalizedBase.isEmpty()) {
+                for (String extension : LYRIC_EXTENSIONS) {
+                    for (File sibling : siblings) {
+                        if (!sibling.isFile() || !sibling.canRead()) {
+                            continue;
+                        }
+                        String name = sibling.getName();
+                        if (!extensionOf(name).equals(extension)) {
+                            continue;
+                        }
+                        if (stripWhitespaceForKey(stripExtension(name)).equals(normalizedBase)) {
+                            return sibling;
+                        }
+                    }
                 }
             }
         } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    /** 去掉空白字符（含全角空格/不换行空格）并转小写，仅用于歌词文件名兜底匹配。 */
+    private static String stripWhitespaceForKey(String name) {
+        StringBuilder sb = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '\u3000' || c == '\u00A0' || Character.isWhitespace(c)) {
+                continue;
+            }
+            sb.append(c);
+        }
+        return sb.toString().toLowerCase(Locale.ROOT);
+    }
+
+    /** App 内部歌词目录（files/lyrics），不存在时创建。 */
+    public static File ensureLyricsDir(Context context) {
+        File base = context.getExternalFilesDir(null);
+        File dir = new File(base != null ? base : context.getFilesDir(), "lyrics");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    /** 在 App 内部歌词目录找同名歌词：精确同名（大小写不敏感）+ 去空格兜底。 */
+    private static File findStoredLyricsFile(Context context, String songPath) {
+        File song = new File(songPath);
+        String base = stripExtension(song.getName());
+        File dir = ensureLyricsDir(context);
+        for (String extension : LYRIC_EXTENSIONS) {
+            File direct = new File(dir, base + "." + extension);
+            if (direct.isFile() && direct.canRead()) {
+                return direct;
+            }
+        }
+        File[] siblings = dir.listFiles();
+        if (siblings != null) {
+            for (String extension : LYRIC_EXTENSIONS) {
+                String target = (base + "." + extension).toLowerCase(Locale.ROOT);
+                for (File sibling : siblings) {
+                    if (sibling.isFile()
+                        && sibling.getName().toLowerCase(Locale.ROOT).equals(target)) {
+                        return sibling;
+                    }
+                }
+            }
+            String normalizedBase = stripWhitespaceForKey(base);
+            if (!normalizedBase.isEmpty()) {
+                for (String extension : LYRIC_EXTENSIONS) {
+                    for (File sibling : siblings) {
+                        if (!sibling.isFile()) {
+                            continue;
+                        }
+                        String name = sibling.getName();
+                        if (!extensionOf(name).equals(extension)) {
+                            continue;
+                        }
+                        if (stripWhitespaceForKey(stripExtension(name)).equals(normalizedBase)) {
+                            return sibling;
+                        }
+                    }
+                }
+            }
         }
         return null;
     }

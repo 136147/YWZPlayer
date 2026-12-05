@@ -3,13 +3,32 @@ import {ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import type {LyricLine, Song} from '../types';
 import {useTheme} from '../theme/theme';
-import {findSiblingLyrics, readLyricsFile} from '../services/scanner';
-import {emptyLyricsHint, findActiveLyricIndex, parseLrc} from '../utils/lrc';
+import {findSiblingLyrics, findStoredLyrics, readLyricsFile} from '../services/scanner';
+import {
+  emptyLyricsHint,
+  finalizeLrcLines,
+  findActiveLyricIndex,
+  findActiveSegmentIndex,
+  parseLrc,
+} from '../utils/lrc';
+import {
+  isYwzLyricsPath,
+  parseYwzLyricsDocument,
+  ywzDocumentToLyricLines,
+} from '../utils/ywzlrc';
+import {subscribeLyricsRevision} from '../services/lyricsRevision';
 
 export function useSongLyrics(song: Song | null, offsetMs = 0) {
   const [lines, setLines] = useState<LyricLine[]>([]);
   const [encoding, setEncoding] = useState<string>('');
   const [loading, setLoading] = useState(false);
+  // 编辑页保存后返回歌词页时，需要重新探测同目录的 .ywzlrc/.lrc。
+  const [version, setVersion] = useState(0);
+  const reload = React.useCallback(() => setVersion(v => v + 1), []);
+
+  // 制作页保存歌词后广播一次（lyricsRevision）：这里重读文件，
+  // DesktopLyricsSync / 歌词页随之拿到新 lines 并重新推给桌面歌词悬浮窗。
+  useEffect(() => subscribeLyricsRevision(reload), [reload]);
 
   useEffect(() => {
     let alive = true;
@@ -19,12 +38,22 @@ export function useSongLyrics(song: Song | null, offsetMs = 0) {
       return;
     }
     setLoading(true);
-    // 扫描结果可能过期：每次切到这首歌都重新探测同目录 .lrc，找到再读。
+    // 扫描结果可能过期：每次切到这首歌都重新探测歌词，顺序为
+    // App 内部歌词目录（保存后的 .ywzlrc）-> 歌曲同目录（.ywzlrc 优先）-> 扫描到的 lrcPath，
+    // 这样编辑页保存到内部目录后返回歌词页就能立刻看到新文件。
     const resolvePath = async (): Promise<string | null> => {
+      const stored = await findStoredLyrics(song.path);
+      if (stored) {
+        return stored;
+      }
+      const sibling = await findSiblingLyrics(song.path);
+      if (sibling) {
+        return sibling;
+      }
       if (song.hasLyrics && song.lrcPath) {
         return song.lrcPath;
       }
-      return findSiblingLyrics(song.path);
+      return null;
     };
     resolvePath()
       .then(lrcPath => {
@@ -39,7 +68,16 @@ export function useSongLyrics(song: Song | null, offsetMs = 0) {
           if (!alive) {
             return;
           }
-          setLines(parseLrc(result.content, offsetMs));
+          // `.ywzlrc` 自带每句起止时间（可能还有中段），优先用它渲染进度；
+          // 旧 `.lrc` 没有结束时间，按下一句起点补上。
+          if (isYwzLyricsPath(lrcPath)) {
+            const document = parseYwzLyricsDocument(result.content);
+            setLines(
+              document ? ywzDocumentToLyricLines(document, offsetMs) : [],
+            );
+          } else {
+            setLines(finalizeLrcLines(parseLrc(result.content, offsetMs)));
+          }
           setEncoding(result.encoding);
         });
       })
@@ -56,9 +94,9 @@ export function useSongLyrics(song: Song | null, offsetMs = 0) {
     return () => {
       alive = false;
     };
-  }, [song, offsetMs]);
+  }, [song, offsetMs, version]);
 
-  return {lines, encoding, loading};
+  return {lines, encoding, loading, reload};
 }
 
 export function LyricsView({
@@ -129,6 +167,8 @@ export function LyricsView({
       contentContainerStyle={{paddingVertical: compact ? 28 : 48}}>
       {lines.map((line, index) => {
         const active = index === activeIndex;
+        const activeSegment = active ? findActiveSegmentIndex(line, positionMs) : -1;
+        const hasSegments = !!line.segments && line.segments.length > 1;
         return (
           <Text
             key={`${line.timeMs}-${index}`}
@@ -143,7 +183,21 @@ export function LyricsView({
               fontWeight: active ? '700' : '400',
               opacity: active ? 1 : 0.75,
             }}>
-            {line.text || '♪'}
+            {hasSegments
+              ? line.segments!.map((segment, segmentIndex) => (
+                  <Text
+                    key={`${segment.startMs}-${segmentIndex}`}
+                    style={{
+                      color:
+                        active && segmentIndex <= activeSegment
+                          ? colors.accent
+                          : undefined,
+                    }}>
+                    {segment.text}
+                    {segmentIndex < line.segments!.length - 1 ? ' ' : ''}
+                  </Text>
+                ))
+              : line.text || '♪'}
           </Text>
         );
       })}

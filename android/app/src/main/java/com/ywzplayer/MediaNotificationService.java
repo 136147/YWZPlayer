@@ -158,6 +158,24 @@ public class MediaNotificationService extends Service {
         return service == null ? null : new Bundle(service.lastState);
     }
 
+    /**
+     * 桌面歌词开关/锁定状态变化后重建通知，让「词」按钮的文案跟着变。
+     * 服务没起来自然没有通知可刷，直接忽略。
+     */
+    static void refreshNotification() {
+        MediaNotificationService service = live.get();
+        if (service == null) {
+            return;
+        }
+        service.mainHandler.post(() -> {
+            NotificationManager manager =
+                    (NotificationManager) service.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) {
+                manager.notify(NOTIFICATION_ID, service.buildNotification());
+            }
+        });
+    }
+
     private void applySwitchSource(String uri) {
         if (uri == null || uri.isEmpty()) {
             return;
@@ -239,6 +257,8 @@ public class MediaNotificationService extends Service {
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         ensureChannel();
         ensureSession();
+        // 桌面歌词悬浮窗寄宿在本服务里：服务一起就按持久化开关恢复
+        DesktopLyricsController.attach(this);
         mainHandler.postDelayed(heartbeat, 3000);
     }
 
@@ -325,6 +345,7 @@ public class MediaNotificationService extends Service {
     public void onDestroy() {
         mainHandler.removeCallbacks(heartbeat);
         cancelPendingReload();
+        DesktopLyricsController.detach();
         live = new WeakReference<>(null);
         pausedForFocus = false;
         abandonAudioFocus();
@@ -404,6 +425,14 @@ public class MediaNotificationService extends Service {
             public void onSeekTo(long pos) {
                 // SystemUI 媒体卡拖动进度条：同样回传给 JS，由 JS 统一 seek
                 MediaNotificationModule.dispatch("seek:" + pos);
+            }
+
+            @Override
+            public void onCustomAction(String action, Bundle extras) {
+                // Android 13+ 的媒体卡不再渲染通知里的第 4 个按钮，只认会话自定义动作
+                if (MediaNotificationReceiver.ACTION_DESKTOP_LYRICS.equals(action)) {
+                    DesktopLyricsController.onNotificationAction(MediaNotificationService.this);
+                }
             }
         });
     }
@@ -523,6 +552,8 @@ public class MediaNotificationService extends Service {
 
         applyPlaybackState(position, playing && !awaitingStart);
         syncAudioFocus(playing);
+        // 换曲/暂停时校准桌面歌词的基准位置，避免新歌词配旧进度
+        DesktopLyricsController.onProgress(position, duration, playing);
 
         NotificationManager manager =
                 (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -563,6 +594,11 @@ public class MediaNotificationService extends Service {
         if (durationMs > 0) {
             lastState.putLong(EXTRA_DURATION, durationMs);
         }
+        // 桌面歌词跟着播放进度取当前句（自身 150ms 定时外推，这里只校准基准）
+        DesktopLyricsController.onProgress(
+                safePosition,
+                durationMs > 0 ? durationMs : lastState.getLong(EXTRA_DURATION, 0L),
+                isPlaying);
         applyPlaybackState(safePosition, isPlaying);
         syncAudioFocus(isPlaying);
         // 播放/暂停切换时按需重建通知（进度条位置由系统按 PlaybackState 自己走）
@@ -586,12 +622,44 @@ public class MediaNotificationService extends Service {
                 | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
                 | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
                 | PlaybackStateCompat.ACTION_STOP;
-        PlaybackStateCompat playbackState = new PlaybackStateCompat.Builder()
+        PlaybackStateCompat.Builder builder = new PlaybackStateCompat.Builder()
                 .setActions(actions)
                 .setState(playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED,
-                        position, playing ? 1f : 0f)
-                .build();
-        session.setPlaybackState(playbackState);
+                        position, playing ? 1f : 0f);
+        // 自定义动作：通知栏/锁屏/快捷设置里的媒体卡只有走会话才会渲染出「桌面歌词」按钮
+        builder.addCustomAction(buildLyricsAction());
+        session.setPlaybackState(builder.build());
+    }
+
+    /** 桌面歌词开关按钮（MediaSession 自定义动作）。文案随状态变化。 */
+    private PlaybackStateCompat.CustomAction buildLyricsAction() {
+        boolean on = DesktopLyricsController.isEnabled();
+        boolean locked = DesktopLyricsController.isLocked();
+        String label = !on ? "桌面歌词" : (locked ? "解锁歌词" : "关闭歌词");
+        // 注意：这版 androidx.media 的 CustomAction.Builder 只收 int 图标资源，
+        // 不能传 IconCompat 位图，所以「词」字用的是 res/drawable-*/ic_notif_lyrics_word.png。
+        return new PlaybackStateCompat.CustomAction.Builder(
+                MediaNotificationReceiver.ACTION_DESKTOP_LYRICS,
+                label,
+                R.drawable.ic_notif_lyrics_word).build();
+    }
+
+    /** 桌面歌词开关/锁定状态变了：刷新通知里的第 4 个按钮与媒体卡的自定义按钮。 */
+    static void notifyLyricsStateChanged() {
+        MediaNotificationService service = live.get();
+        if (service == null) {
+            return;
+        }
+        service.mainHandler.post(() -> {
+            NotificationManager manager =
+                    (NotificationManager) service.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) {
+                manager.notify(NOTIFICATION_ID, service.buildNotification());
+            }
+            service.applyPlaybackState(
+                    service.lastState.getLong(EXTRA_POSITION, 0L),
+                    service.lastState.getBoolean(EXTRA_PLAYING, false));
+        });
     }
 
     private void syncAudioFocus(boolean playing) {
@@ -738,6 +806,17 @@ public class MediaNotificationService extends Service {
                 IconCompat.createWithResource(this, R.drawable.ic_notif_next),
                 "下一首",
                 MediaNotificationReceiver.pending(this, MediaNotificationReceiver.ACTION_NEXT, 13))
+                .build());
+        // 桌面歌词开关：默认关闭；开启后长按歌词可锁定，锁定态这里变成「解锁」
+        boolean lyricsEnabled = DesktopLyricsController.isEnabled();
+        String lyricsLabel = !lyricsEnabled
+                ? "桌面歌词"
+                : (DesktopLyricsController.isLocked() ? "解锁桌面歌词" : "关闭桌面歌词");
+        builder.addAction(new NotificationCompat.Action.Builder(
+                IconCompat.createWithResource(this, R.drawable.ic_notif_lyrics_word),
+                lyricsLabel,
+                MediaNotificationReceiver.pending(
+                        this, MediaNotificationReceiver.ACTION_DESKTOP_LYRICS, 14))
                 .build());
 
         return builder.build();

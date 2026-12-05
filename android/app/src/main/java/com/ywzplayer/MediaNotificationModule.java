@@ -10,6 +10,7 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
+import com.facebook.react.bridge.ReadableArray;
 import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.modules.core.DeviceEventManagerModule;
@@ -138,6 +139,73 @@ public class MediaNotificationModule extends ReactContextBaseJavaModule {
         }
     }
 
+    // ------------------------------------------------------------------
+    // 桌面歌词（全局悬浮窗，实现见 DesktopLyricsController）
+    // ------------------------------------------------------------------
+
+    /**
+     * 打开/关闭桌面歌词。没有悬浮窗权限时返回 granted=false，JS 负责引导用户去系统设置授权。
+     * 悬浮窗只能在主线程创建/操作，所以这里整体投递到主线程，Promise 也在主线程回。
+     */
+    @ReactMethod
+    public void setDesktopLyricsEnabled(final boolean enabled, final Promise promise) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try {
+                ReactApplicationContext context = getReactApplicationContext();
+                boolean granted = DesktopLyricsController.hasOverlayPermission(context);
+                DesktopLyricsController.setEnabled(context, enabled);
+                WritableMap map = Arguments.createMap();
+                map.putBoolean("granted", granted);
+                map.putBoolean("enabled", DesktopLyricsController.isEnabled());
+                map.putBoolean("locked", DesktopLyricsController.isLocked());
+                promise.resolve(map);
+            } catch (Throwable t) {
+                promise.reject("setDesktopLyricsEnabled", t);
+            }
+        });
+    }
+
+    /** 推当前歌曲的歌词行（timeMs 已含用户设置的 offset；空数组表示这首歌没有歌词）。 */
+    @ReactMethod
+    public void updateDesktopLyrics(ReadableArray lines, String title, String artist) {
+        try {
+            DesktopLyricsController.updateLyrics(lines, title, artist);
+        } catch (Throwable ignored) {
+            // 悬浮窗失败不影响播放
+        }
+    }
+
+    /**
+     * App 前后台状态：前台收起悬浮歌词，退到后台且开关开着才显示。
+     * JS 在 AppState 变化时调用，保证「进 App 不显示」。
+     */
+    @ReactMethod
+    public void setDesktopLyricsForeground(boolean foreground) {
+        try {
+            DesktopLyricsController.setForeground(getReactApplicationContext(), foreground);
+        } catch (Throwable ignored) {
+            // 悬浮窗失败不影响播放
+        }
+    }
+
+    @ReactMethod
+    public void hasOverlayPermission(Promise promise) {
+        try {
+            promise.resolve(DesktopLyricsController.hasOverlayPermission(getReactApplicationContext()));
+        } catch (Throwable t) {
+            promise.resolve(false);
+        }
+    }
+
+    @ReactMethod
+    public void requestOverlayPermission() {
+        try {
+            DesktopLyricsController.requestOverlayPermission(getReactApplicationContext());
+        } catch (Throwable ignored) {
+            // 少数 ROM 没有悬浮窗设置页
+        }
+    }
+
     /** 供前台服务在后台兜底时拿到 ReactContext（取 Activity 用）。 */
     static ReactApplicationContext getStaticContext() {
         return reactContextRef.get();
@@ -150,6 +218,35 @@ public class MediaNotificationModule extends ReactContextBaseJavaModule {
             return;
         }
         NativeVideoBridge.forceReload(context, uri);
+    }
+
+    /**
+     * 桌面歌词开关状态变化：原生在通知栏直接控制悬浮窗后广播回 JS，
+     * JS 收到后回写 settings.desktopLyrics，保证设置页/歌词页按钮与悬浮窗一致。
+     */
+    static void emitDesktopLyricsState(boolean enabled) {
+        ReactApplicationContext context = getStaticContext();
+        if (context == null) {
+            return;
+        }
+        try {
+            context.emitDeviceEvent("YWZDesktopLyricsState", enabled);
+        } catch (Throwable ignored) {
+            // JS 侧未挂载时忽略
+        }
+    }
+
+    /** 没有悬浮窗权限时通知 JS（一般是用户从通知栏开，但此前从未授权）。 */
+    static void emitDesktopLyricsDenied() {
+        ReactApplicationContext context = getStaticContext();
+        if (context == null) {
+            return;
+        }
+        try {
+            context.emitDeviceEvent("YWZDesktopLyricsDenied", true);
+        } catch (Throwable ignored) {
+            // ignore
+        }
     }
 
     static void dispatch(String action) {

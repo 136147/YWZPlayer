@@ -16,6 +16,16 @@
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
 
+# whisper.rn（JSI/JNI 桥 + bridgeless 旧模块 interop，靠反射与 native 名字绑定）
+-keep class com.rnwhisper.** { *; }
+-keepclassmembers class com.rnwhisper.** { *; }
+-keep class com.rnwhisper.RNWhisperModule { *; }
+
+# sherpa-onnx（SenseVoice 离线识别）：JNI 与 Kotlin 数据类靠反射/名字绑定
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keepclassmembers class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn com.k2fsa.sherpa.onnx.**
+
 -dontwarn com.facebook.**
 -dontwarn okhttp3.**
 -dontwarn okio.**

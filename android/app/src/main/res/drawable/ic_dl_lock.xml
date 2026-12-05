@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 桌面歌词控制条：锁定（闭合挂锁） -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2c-2.21,0 -4,1.79 -4,4v2H7c-0.55,0 -1,0.45 -1,1v10c0,0.55 0.45,1 1,1h10c0.55,0 1,-0.45 1,-1V9c0,-0.55 -0.45,-1 -1,-1h-1V6c0,-2.21 -1.79,-4 -4,-4zM9.8,6c0,-1.21 0.99,-2.2 2.2,-2.2s2.2,0.99 2.2,2.2v2H9.8V6zM12,12.4c0.9,0 1.6,0.72 1.6,1.6 0,0.56 -0.29,1.05 -0.72,1.34v1.46c0,0.5 -0.38,0.9 -0.88,0.9s-0.88,-0.4 -0.88,-0.9v-1.46c-0.43,-0.29 -0.72,-0.78 -0.72,-1.34 0,-0.88 0.7,-1.6 1.6,-1.6z" />
+</vector>

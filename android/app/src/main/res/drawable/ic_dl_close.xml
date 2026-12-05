@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 桌面歌词控制条：关闭 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6.4,4.9 12,10.5 17.6,4.9 19.1,6.4 13.5,12 19.1,17.6 17.6,19.1 12,13.5 6.4,19.1 4.9,17.6 10.5,12 4.9,6.4z" />
+</vector>

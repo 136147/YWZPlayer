@@ -12,6 +12,8 @@ import com.facebook.react.defaults.DefaultReactHost;
 import com.facebook.react.defaults.DefaultReactNativeHost;
 import com.facebook.react.ReactNativeApplicationEntryPoint;
 
+import com.brentvatne.react.ReactNativeVideoManager;
+
 import java.util.List;
 
 public class MainApplication extends Application implements ReactApplication {
@@ -30,6 +32,10 @@ public class MainApplication extends Application implements ReactApplication {
                 packages.add(new MusicScannerPackage());
                 // 通知栏 / 锁屏媒体控制（前台服务 + MediaSession）
                 packages.add(new MediaNotificationPackage());
+                // 系统栏外观（底部导航栏图标明暗 / 旧系统底色）
+                packages.add(new SystemBarsPackage());
+                // 播放音色（均衡器，挂在 ExoPlayer 的 audio session 上）
+                packages.add(new AudioFxPackage());
                 return packages;
             }
 
@@ -66,6 +72,10 @@ public class MainApplication extends Application implements ReactApplication {
     @Override
     public void onCreate() {
         super.onCreate();
+        // 音色（均衡器）要先拿到 App Context，并把插件注册给 react-native-video：
+        // 之后每个 ExoPlayer 实例创建时都会回调，把播放器接到我们自己的 audio session 上。
+        AudioFx.init(this);
+        ReactNativeVideoManager.Companion.getInstance().registerPlugin(new AudioFxVideoPlugin());
         ReactNativeApplicationEntryPoint.loadReactNative(this);
     }
 }

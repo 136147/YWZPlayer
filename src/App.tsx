@@ -14,7 +14,7 @@ import {
   createBottomTabNavigator,
   type BottomTabBarProps,
 } from '@react-navigation/bottom-tabs';
-import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {SafeAreaView} from 'react-native-safe-area-context';
 
 import type {RootStackParamList, TabParamList} from './navigation/types';
 import {LibraryProvider, useLibrary} from './state/LibraryContext';
@@ -28,6 +28,8 @@ import libraryMusicIcon from './assets/icons/library_music.png';
 import settingsIcon from './assets/icons/settings.png';
 import {BootSplash, SPLASH_BACKGROUND} from './components/BootSplash';
 import {BackExitGuard, LaunchJump} from './components/AppBehaviors';
+import {DesktopLyricsSync} from './components/DesktopLyricsSync';
+import {syncNavigationBar} from './services/systemBars';
 import {navigationRef} from './navigation/navigationRef';
 import {HomeScreen} from './screens/HomeScreen';
 import {SearchScreen} from './screens/SearchScreen';
@@ -38,6 +40,8 @@ import {PlaylistDetailScreen} from './screens/PlaylistDetailScreen';
 import {FavoritesScreen} from './screens/FavoritesScreen';
 import {QueueScreen} from './screens/QueueScreen';
 import {LyricsScreen} from './screens/LyricsScreen';
+import {LyricsEditorScreen} from './screens/LyricsEditorScreen';
+import {LocalLyricsScreen} from './screens/LocalLyricsScreen';
 import {FoldersScreen} from './screens/FoldersScreen';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
@@ -60,16 +64,11 @@ const TAB_LABELS: Record<keyof TabParamList, string> = {
 };
 
 function AppTabBar(props: BottomTabBarProps) {
-  const {colors, isLandscape} = useTheme();
-  // 底部系统手势条 / 三键导航栏区域：用 insets.bottom 主动让位。
-  // 横屏时系统导航条已在 MainActivity 里隐藏且高度压到最小，避免再撑出空白。
-  const insets = useSafeAreaInsets();
+  const {colors} = useTheme();
+  // 全屏：底部不再给系统导航栏让位，Tab 栏直接贴屏幕物理底部；系统虚拟导航栏由
+  // MainActivity 沉浸式隐藏，侧滑只临时浮出、不占布局高度（用户要求「直接全屏」）。
   return (
-    <View
-      style={{
-        backgroundColor: colors.surface,
-        paddingBottom: isLandscape ? 0 : insets.bottom,
-      }}>
+    <View style={{backgroundColor: colors.surface}}>
       <MiniPlayer />
       <BottomTabBar {...props} />
     </View>
@@ -129,6 +128,11 @@ function RootNavigator() {
   const {colors} = useTheme();
   const light = isLightTheme(settings.theme);
 
+  // 导航栏透明后图标明暗必须跟着主题走（浅色背景用深色图标），Android 14 及以下顺带刷底色
+  useEffect(() => {
+    syncNavigationBar(light, colors.surface);
+  }, [light, colors.surface]);
+
   const navTheme: Theme = useMemo(
     () => ({
       ...DarkTheme,
@@ -179,11 +183,15 @@ function RootNavigator() {
             />
             <RootStack.Screen name="Favorites" component={FavoritesScreen} />
             <RootStack.Screen name="Lyrics" component={LyricsScreen} />
+            <RootStack.Screen name="LyricsEditor" component={LyricsEditorScreen} />
+            <RootStack.Screen name="LocalLyrics" component={LocalLyricsScreen} />
             <RootStack.Screen name="Folders" component={FoldersScreen} />
           </RootStack.Navigator>
         </NavigationContainer>
         <LaunchJump />
         <BackExitGuard />
+        {/* 桌面歌词同步器：开关/当前歌词 ←→ 原生悬浮窗（不渲染界面） */}
+        <DesktopLyricsSync />
       </PlayerProvider>
     </SafeAreaView>
   );

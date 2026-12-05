@@ -105,8 +105,10 @@ Gradle daemon（`org.gradle.daemon` 未显式关闭）会跨次构建保活，�
 
 ## 6. 版本号与签名
 
-- 版本规则：`npm run version:bump` 把最后一位 +1，进位到 10；同时改
-  `android/app/build.gradle` 的 `versionName`/`versionCode` 和 `package.json`。
+- 版本规则：`npm run version:bump` 把最后一位 +1；末位和中间位都是 **0~999 三位数**，
+  满 999 再进位（`2.10.999` → `2.11.0`，`2.999.999` → `3.0.0`）；同时改
+  `android/app/build.gradle` 的 `versionName`/`versionCode`（versionCode 每次 +1）和 `package.json`。
+  规则实现在 `scripts/bump-version.mjs`。
   `scripts/build-apk.ps1` 现在会在**每次 release 打包前自动先 bump**（debug 包跳过；`-NoBump` 可关闭），
   所以直接 `npm run apk` 就会得到新版本包，不需要手动 bump；产物文件名里的版本号取自 bump 后的值。
 - 签名：未配置 `YWZP_UPLOAD_*` 属性时，release 回退 `android/app/debug.keystore`（内测包，不可上架）。
@@ -143,3 +145,28 @@ Gradle daemon（`org.gradle.daemon` 未显式关闭）会跨次构建保活，�
 
 - 脚本结束会打印每个 APK 的名称与大小，并把产物拷到仓库根目录（`-NoCopy` 可关）。
 - 发版前：`npm run apk:all -WithLint`（发版包建议跑 lint；版本号由脚本自动 +1，`-NoBump` 可跳过）→ 核对根目录 APK 的版本号。
+
+## 语音识别歌词（whisper.rn）与测试包注意事项
+
+- 依赖：whisper.rn@0.8.0-rc.4（精确版本），`android/app/build.gradle` 里显式 `implementation project(':whisper.rn')`。
+- 安装后必须打补丁：`scripts/patch-whisper-rn.mjs`（已挂 `postinstall`，重装依赖会自动跑）。补丁做四件事：
+  删掉库自带 AGP 7.2.1 buildscript（离线缓存没有）、开 `buildConfig`、删 `libraryName="RNWhisper"`（旧架构
+  autolinking 误判 codegen）、删 package.json 的 `codegenConfig`；并把 `RNWhisperModule.getConstants()` 返回类型
+  从 `HashMap` 改成 `Map`（RN 0.85 bridgeless 的旧模块 interop 只认 `Map`，否则运行时 FATAL）。
+- 模型：**APK 不再内置任何识别模型**（原先内置的 tiny `ggml-tiny-q5_1.bin` 已删除，体积省约 30.7MB）。
+  编辑页「模型」芯片只有 small / medium 两项，首次选择时后台下载到 App 目录 `files/models`，卸载才清：
+  small `ggml-small-q5_1.bin`(≈181MB，默认) / medium `ggml-medium-q5_0.bin`(≈539MB)，
+  镜像 `https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/`。
+  旧配置里的 tiny / base / turbo 会在读取时自动回落到 small（见 `src/services/whisperAsr.ts`），
+  因此删掉内置 tiny 不影响「AI 识别」：识别只用 small/medium，代码里也没有任何地方读取 assets/models。
+- 下载走自己的前台服务 `ModelDownloadService`（`foregroundServiceType="dataSync"`），通知栏频道
+  `ywz_model_download` 带百分比进度、切后台/锁屏继续、支持 `.part` 断点续传。**不要改回系统 DownloadManager**：
+  部分精简系统/模拟器上 DownloadProvider 未注册，`getSystemService(DOWNLOAD_SERVICE)` 返回 null，下载会静默失败
+  （已实测：AVD `ywz34` 上 `dumpsys download` 直接报 "Can't find service: download"）。
+  需要 INTERNET 与 `FOREGROUND_SERVICE_DATA_SYNC` 权限（manifest 已加）。
+- R8：`android/app/proguard-rules.pro` 里 `-keep class com.rnwhisper.**` 必须保留（JNI/JSI 靠名字绑定）。
+- 模拟器试跑：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-apk.ps1 -Abi x86_64 -StopDaemon -NoBump`，
+  AVD `ywz34`（API34 x86_64）。测试音频放 `/sdcard/Music/test/` 后要用
+  `adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/test/xxx.flac`
+  触发 MediaStore 索引，否则 App 扫不到。读取同目录 `.ywzlrc` 需要「所有文件访问」权限
+  （`adb shell appops set com.ywzplayer MANAGE_EXTERNAL_STORAGE allow`）。

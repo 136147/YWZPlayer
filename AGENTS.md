@@ -34,8 +34,10 @@ React Native 0.85.3 + Hermes 的本地音乐播放器（Android，minSdk 24 / ta
 
 ## 版本
 
-- `scripts/build-apk.ps1` 在每次 **release** 打包前自动执行 `version:bump`（末位 +1、到 10 进位，
-  同步 `versionCode` 与 `package.json`），debug 包跳过；想固定版本用 `-NoBump`。手动 `npm run version:bump` 仍可用。
+- `scripts/build-apk.ps1` 在每次 **release** 打包前自动执行 `version:bump`：版本号末位 +1，
+末位和中间位都是 **0~999 三位数**，满 999 再进位（`2.10.999` → `2.11.0`，`2.999.999` → `3.0.0`）；
+同时同步 `versionCode`（每次 +1，保持单调递增）与 `package.json`。debug 包跳过；想固定版本用 `-NoBump`；
+手动 `npm run version:bump` 仍可用（规则实现在 `scripts/bump-version.mjs`）。
 - 仓库根目录已有的 `YWZPlayer-2.1.3-*.apk` 是历史产物，新包不要复用同版本号。
 
 ## 代码质量（提交前）

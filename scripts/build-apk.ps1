@@ -27,7 +27,7 @@ param(
     [switch]$NoCopy,
     # 生成 Gradle 性能报告（android/build/reports/profile）
     [switch]$Profile,
-    # 不自动 bump 版本（release 打包默认在构建前把版本 +1）
+    # 不自动 bump 版本（release 打包默认在构建前把版本 +1；末位 0~999 三位数，满 999 进位）
     [switch]$NoBump,
     # 构建结束后执行 gradle --stop：自动化/后台作业时，常驻守护进程会让外部一直等不到"结束"
     [switch]$StopDaemon
@@ -42,6 +42,7 @@ if (-not (Test-Path (Join-Path $androidDir 'gradlew.bat'))) {
 }
 
 # 0) release 包在构建前自动 bump 版本（debug 包不动版本）
+#    规则见 scripts/bump-version.mjs：末位/中间位 0~999，满 999 进位；versionCode 每次 +1。
 if (-not $DebugBuild -and -not $NoBump) {
     & node (Join-Path $root 'scripts\bump-version.mjs')
     if ($LASTEXITCODE -ne 0) { throw '版本号 bump 失败' }

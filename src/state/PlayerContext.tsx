@@ -858,10 +858,13 @@ export function PlayerProvider({children}: {children: React.ReactNode}) {
       const nextOrder = order
         .filter(index => index !== queueIndex)
         .map(index => (index > queueIndex ? index - 1 : index));
+      // 用「被移除歌曲在 order 里的位置」判断：shuffle 下 order 顺序和队列下标无关，
+      // 旧写法 order[orderPos] > queueIndex 会在移除“排在当前歌之前的歌”时错误切歌。
+      const removedPos = order.indexOf(queueIndex);
       let nextPos = orderPos;
       if (removingCurrent) {
         nextPos = Math.min(orderPos, nextOrder.length - 1);
-      } else if (order[orderPos] > queueIndex) {
+      } else if (removedPos >= 0 && removedPos < orderPos) {
         nextPos = orderPos - 1;
       }
       setQueue(nextQueue);

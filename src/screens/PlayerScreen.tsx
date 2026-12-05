@@ -41,9 +41,17 @@ import skipNextIcon from '../assets/icons/skip_next.png';
 import {SeekBar} from '../components/SeekBar';
 import {PlaylistPickerModal} from '../components/Modals';
 import {SleepTimerModal} from '../components/SleepTimerModal';
+import {ToneModal} from '../components/ToneModal';
 import {PlayerDrawer} from '../components/PlayerDrawer';
 import {FavoritesPanel} from '../components/FavoritesPanel';
 import {QueuePanel} from '../components/QueuePanel';
+import {toggleDesktopLyrics} from '../services/desktopLyrics';
+import {
+  getTonePreset,
+  setTonePreset,
+  toneLabel,
+  type TonePresetId,
+} from '../services/audioFx';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
 
@@ -83,6 +91,7 @@ export function PlayerScreen({navigation}: Props) {
     addToPlaylist,
     createPlaylistWithSongs,
     settings,
+    updateSettings,
   } = useLibrary();
   const [sleepSheet, setSleepSheet] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -95,6 +104,21 @@ export function PlayerScreen({navigation}: Props) {
   // 再反推封面能占多大，保证小屏（如 320x480）一屏放得下、不出现滚动条。
   const [bodyHeight, setBodyHeight] = useState(0);
   const [fixedHeight, setFixedHeight] = useState(0);
+  // 音色（均衡器预设）：弹窗里选中立即生效，原生负责记住上次选择
+  const [toneSheet, setToneSheet] = useState(false);
+  const [tonePreset, setTonePresetState] = useState<TonePresetId>('off');
+
+  useEffect(() => {
+    let mounted = true;
+    getTonePreset().then(value => {
+      if (mounted) {
+        setTonePresetState(value);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // 队列清空（currentSong 变 null）时收起抽屉，避免下次播放页带着旧抽屉状态重新弹出
   useEffect(() => {
@@ -136,6 +160,36 @@ export function PlayerScreen({navigation}: Props) {
   const coverPress = settings.quickLyricsJump
     ? () => navigation.navigate('Lyrics')
     : undefined;
+
+  // 播放页右侧浮动按钮：快速开关桌面歌词，和歌词页开关走同一套流程
+  // （缺悬浮窗权限时弹系统设置授权，回到 App 后由 resumePendingDesktopLyrics 自动开）
+  const desktopLyricsOn = settings.desktopLyrics;
+  const onToggleDesktopLyrics = () => {
+    const next = !desktopLyricsOn;
+    toggleDesktopLyrics(next)
+      .then(result => {
+        updateSettings({desktopLyrics: result.enabled});
+        if (next && !result.granted) {
+          Alert.alert(
+            '需要悬浮窗权限',
+            '桌面歌词要显示在其他应用之上。请在弹出的系统设置里允许「显示在其他应用上层」，回到 App 后会自动开启。',
+          );
+        }
+      })
+      .catch(() => undefined);
+  };
+
+  // 播放页左侧浮动按钮：音色（原声/流行/古典/金属/人声/重低音/清亮），选中即生效
+  const onSelectTone = (id: TonePresetId) => {
+    setTonePresetState(id);
+    setTonePreset(id)
+      .then(applied => {
+        if (!applied && id !== 'off') {
+          ToastAndroid.show('当前设备不支持音效', ToastAndroid.SHORT);
+        }
+      })
+      .catch(() => undefined);
+  };
 
   // 小屏竖屏时压缩各处纵向间距：480dp 高的屏幕上默认间距会把底部动作栏顶出屏幕
   const compact = !isLandscape && height < 620;
@@ -478,6 +532,59 @@ export function PlayerScreen({navigation}: Props) {
         </ScrollView>
       )}
 
+      {/* 浮动歌词按钮：右侧垂直居中，距屏幕右边缘 2% 宽度，点一下开关桌面歌词。
+          必须渲染在内容之后（同级中后者在上层），否则会被整块 ScrollView 盖住收不到点击 */}
+      <Pressable
+        onPress={onToggleDesktopLyrics}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={desktopLyricsOn ? '关闭桌面歌词' : '开启桌面歌词'}
+        style={({pressed}) => [
+          styles.floatingLyrics,
+          {
+            right: Math.round(width * 0.02),
+            backgroundColor: desktopLyricsOn ? colors.accent : colors.surface,
+            borderColor: desktopLyricsOn ? colors.accent : colors.border,
+            opacity: pressed ? 0.8 : 1,
+          },
+        ]}>
+        <Text
+          style={{
+            color: desktopLyricsOn ? colors.onAccent : colors.accent,
+            fontSize: fs(17),
+            fontWeight: '800',
+          }}>
+          词
+        </Text>
+      </Pressable>
+
+      {/* 浮动音色按钮：与「词」按钮左右对称，距屏幕左边缘 2% 宽度，
+          点一下弹音色选择（原声 / 流行 / 古典 / 金属 / 人声 / 重低音 / 清亮），选中即生效 */}
+      <Pressable
+        onPress={() => setToneSheet(true)}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={`音色：${toneLabel(tonePreset)}`}
+        style={({pressed}) => [
+          styles.floatingLyrics,
+          {
+            left: Math.round(width * 0.02),
+            backgroundColor:
+              tonePreset !== 'off' ? colors.accent : colors.surface,
+            borderColor: tonePreset !== 'off' ? colors.accent : colors.border,
+            opacity: pressed ? 0.8 : 1,
+          },
+        ]}>
+        <Text
+          style={{
+            color: tonePreset !== 'off' ? colors.onAccent : colors.accent,
+            fontSize: fs(17),
+            fontWeight: '800',
+          }}>
+          音
+        </Text>
+      </Pressable>
+
       <PlaylistPickerModal
         visible={pickerOpen}
         playlists={playlists}
@@ -519,6 +626,13 @@ export function PlayerScreen({navigation}: Props) {
         }}
         onClear={clearSleepTimer}
         onClose={() => setSleepSheet(false)}
+      />
+
+      <ToneModal
+        visible={toneSheet}
+        current={tonePreset}
+        onSelect={onSelectTone}
+        onClose={() => setToneSheet(false)}
       />
 
       {/* 两个独立抽屉：收藏夹、播放队列。只盖在播放页上，不再往导航栈里推页面 */}
@@ -777,5 +891,22 @@ const styles = StyleSheet.create({
   secondaryIcon: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // 播放页浮动歌词按钮：右侧垂直居中（top 50% 再上移半个按钮高），位置由 JSX 里的 right 计算
+  floatingLyrics: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -24,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: {width: 0, height: 2},
   },
 });

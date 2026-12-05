@@ -1,4 +1,36 @@
 import type {LyricLine} from '../types';
+import {MIN_LINE_MS} from './ywzlrc';
+
+/** LRC 原文没有结束时间：按下一句起点补 endMs，最后一句补 fallbackMs */
+export function finalizeLrcLines(
+  lines: ReadonlyArray<LyricLine>,
+  fallbackMs = 5000,
+): LyricLine[] {
+  return lines.map((line, index) => {
+    const next = lines[index + 1];
+    const startMs = Math.max(0, Math.round(line.timeMs));
+    const endMs = next
+      ? Math.max(startMs + MIN_LINE_MS, Math.round(next.timeMs))
+      : Math.max(startMs + MIN_LINE_MS, startMs + fallbackMs);
+    return {...line, timeMs: startMs, endMs};
+  });
+}
+
+/** 句内命中的中段下标；没有 segments 时返回 -1 */
+export function findActiveSegmentIndex(line: LyricLine, positionMs: number): number {
+  if (!line.segments || line.segments.length === 0) {
+    return -1;
+  }
+  let ans = -1;
+  for (let i = 0; i < line.segments.length; i += 1) {
+    if (line.segments[i].startMs <= positionMs) {
+      ans = i;
+    } else {
+      break;
+    }
+  }
+  return ans;
+}
 
 /**
  * LRC 歌词解析（纯函数，单测覆盖）

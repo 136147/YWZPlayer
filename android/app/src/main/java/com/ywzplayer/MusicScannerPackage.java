@@ -18,6 +18,7 @@ public class MusicScannerPackage implements ReactPackage {
     public List<NativeModule> createNativeModules(@NonNull ReactApplicationContext reactContext) {
         List<NativeModule> modules = new ArrayList<>();
         modules.add(new MusicScannerModule(reactContext));
+        modules.add(new SenseVoiceModule(reactContext));
         return modules;
     }
 

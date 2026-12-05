@@ -14,7 +14,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 
 import type {TabParamList, RootStackParamList} from '../navigation/types';
-import type {Song, SortMode} from '../types';
+import type {Song} from '../types';
 import {useLibrary} from '../state/LibraryContext';
 import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
@@ -31,21 +31,16 @@ import musicNoteIcon from '../assets/icons/music_note.png';
 import {SongRow} from '../components/SongRow';
 import {SongList} from '../components/SongList';
 import {SongSectionList} from '../components/SongSectionList';
+import type {SectionGroupBy} from '../components/SongSectionList';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {
   useAutoScrollToCurrent,
 } from '../components/useAutoScrollToCurrent';
 import {ActionSheetModal, PlaylistPickerModal} from '../components/Modals';
 import {playlistAddMessage} from '../utils/playlistFeedback';
-import {openPlayer} from '../navigation/openPlayer';
+import {SORT_OPTIONS, sortMenuLabel} from '../utils/sort';
 
 type Props = BottomTabScreenProps<TabParamList, 'Home'>;
-
-const SORT_LABELS: Record<SortMode, string> = {
-  title: '按标题',
-  artist: '按艺术家分组',
-  added: '按添加时间',
-};
 
 export function HomeScreen({navigation}: Props) {
   const stackNavigation =
@@ -66,7 +61,7 @@ export function HomeScreen({navigation}: Props) {
     settings,
     updateSettings,
   } = useLibrary();
-  const {playQueue, currentSong} = usePlayer();
+  const {playQueue, currentSong, pause, isPlaying} = usePlayer();
   // 首页是 tab：切走时页面仍挂载，此时 scrollToIndex 不生效，必须等重新可见再定位
   const isFocused = useIsFocused();
   const {colors, fs, isLandscape} = useTheme();
@@ -249,7 +244,7 @@ export function HomeScreen({navigation}: Props) {
       <View ref={sortRowRef} collapsable={false}>
         <SectionHeader
           title={`全部歌曲${songs.length > 0 ? ` · ${songs.length}` : ''}`}
-          actionLabel={songs.length > 0 ? `${SORT_LABELS[settings.sort]} ▾` : undefined}
+          actionLabel={songs.length > 0 ? `${sortMenuLabel(settings.sort)} ▾` : undefined}
           onAction={openSortMenu}
           style={styles.sortHeader}
         />
@@ -275,14 +270,17 @@ export function HomeScreen({navigation}: Props) {
     );
   }
 
-  const grouped = settings.sort === 'artist';
+  // 艺术家 / 专辑两种排序都用分段列表：专辑段头下再显歌手，同名专辑不会混淆
+  const groupBy: SectionGroupBy | null =
+    settings.sort === 'artist' ? 'artist' : settings.sort === 'album' ? 'album' : null;
 
   return (
     <Screen>
       {header}
-      {grouped ? (
+      {groupBy ? (
         <SongSectionList
           songs={sortedSongs}
+          groupBy={groupBy}
           activeSongId={currentSong?.id}
           active={isFocused}
           renderItem={renderSongRow}
@@ -323,13 +321,13 @@ export function HomeScreen({navigation}: Props) {
                   borderColor: colors.border,
                 },
               ]}>
-              {(['title', 'artist', 'added'] as SortMode[]).map(mode => {
-                const active = settings.sort === mode;
+              {SORT_OPTIONS.map(option => {
+                const active = settings.sort === option.value;
                 return (
                   <Pressable
-                    key={mode}
+                    key={option.value}
                     onPress={() => {
-                      updateSettings({sort: mode});
+                      updateSettings({sort: option.value});
                       setSortOpen(false);
                     }}
                     style={styles.sortItem}>
@@ -339,7 +337,7 @@ export function HomeScreen({navigation}: Props) {
                         fontSize: fs(13),
                         fontWeight: active ? '700' : '500',
                       }}>
-                      {SORT_LABELS[mode]}
+                      {option.menuLabel}
                     </Text>
                     {active ? (
                       <Text style={{color: colors.accent, fontSize: fs(12)}}>✓</Text>
@@ -369,8 +367,16 @@ export function HomeScreen({navigation}: Props) {
             },
           },
           {
-            label: '打开播放页',
-            onPress: () => openPlayer(stackNavigation),
+            label: '制作歌词',
+            hint: '进入歌词制作，并暂停当前播放',
+            onPress: () => {
+              if (isPlaying) {
+                pause();
+              }
+              if (moreSong) {
+                stackNavigation.navigate('LyricsEditor', {songId: moreSong.id});
+              }
+            },
           },
         ]}
         onClose={() => setMoreSong(null)}

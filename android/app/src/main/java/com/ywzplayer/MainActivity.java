@@ -36,6 +36,10 @@ public class MainActivity extends ReactActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CrashLogger.install(getApplicationContext());
+        // 原生崩溃/exit(-1) 不会经过 Java 异常处理器：启动时把系统记录的上次退出原因
+        // （REASON_CRASH_NATIVE + 信号值 / REASON_LOW_MEMORY）补进诊断日志。
+        CrashLogger.logProcessExitReasons(getApplicationContext());
         forceEdgeToEdge();
         hideNavigationBar();
     }
@@ -46,9 +50,13 @@ public class MainActivity extends ReactActivity {
      * Android 15+（targetSdk 35+）由系统强制 edge-to-edge；旧系统（例如 Android 14 的
      * VIVO）默认仍会把窗口缩进到系统导航条之上，于是 Tab 栏下面会露出系统导航栏区域，
      * VIVO 在那条区域上画灰色渐变/阴影，表现为「底部多出一条明显空白」。这里显式关闭
-     * decorFits，让 RN 布局一直铺到屏幕物理底部，由 Tab 栏用 insets.bottom 自己让位；
-     * 同时关掉系统给透明导航栏加的对比度遮罩（Android 10+），并把旧系统的导航栏置透明，
-     * 避免主题里的 navigationBarColor 又画出一条黑带。
+     * decorFits，让 RN 布局一直铺到屏幕物理底部，由 Tab 栏用 insets.bottom 自己让位。
+     *
+     * 底部系统导航条走沉浸式隐藏（见 {@link #hideNavigationBar()}）：用户明确要求 App 内
+     * 不显示系统虚拟导航栏，侧滑只临时呼出。若某些 ROM（Android 15+ 手势导航条由系统强制
+     * 保留）拒绝隐藏，窗口仍是 edge-to-edge、导航栏透明，Tab 栏按 insets.bottom 让位、
+     * 用 surface 铺满那块区域，文字不会被系统栏盖住。图标明暗与底色由 SystemBarsModule
+     * 按主题同步。
      */
     @SuppressWarnings("deprecation")
     private void forceEdgeToEdge() {
@@ -62,15 +70,22 @@ public class MainActivity extends ReactActivity {
         }
     }
 
-    /** 全屏手势条：隐藏底部系统导航条，侧滑可临时呼出，随后自动隐藏 */
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        // 从通知/最近任务回来时系统栏可能重新出现，重新进入沉浸模式
         if (hasFocus) {
             hideNavigationBar();
         }
     }
 
+    /**
+     * 隐藏底部系统虚拟导航栏（沉浸式全屏）。
+     *
+     * <p>用 BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE：隐藏后从边缘侧滑只会短暂浮出系统栏，
+     * 松手自动消失，不占布局高度。Android 15+ 上若系统拒绝隐藏（手势导航条常驻），
+     * insets 会如实报出高度，Tab 栏由 JS 侧按 insets.bottom 让位。</p>
+     */
     private void hideNavigationBar() {
         WindowInsetsControllerCompat controller =
             WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());

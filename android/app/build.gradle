@@ -8,7 +8,7 @@ react {
 
 // release 开启 R8：压缩体积并做基础混淆/裁剪。
 // 原生模块通过 MainApplication 显式引用，R8 不会裁掉；proguard-rules.pro 里另有
-// com.ywzplayer.** 全保留规则（历史上有过「扫描模块被裁掉」的担忧，这里用规则兜住）。
+// com.ywzplayer.** 全保留规则（历史上出现过「扫描模块被裁掉」的担忧，这里用规则兜住）。
 def enableProguardInReleaseBuilds = true
 
 android {
@@ -21,8 +21,8 @@ android {
         applicationId "com.ywzplayer"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 95
-        versionName "2.6.2"
+        versionCode 167
+        versionName "2.10.30"
     }
     signingConfigs {
         debug {
@@ -86,6 +86,14 @@ android {
             path "src/main/jni/CMakeLists.txt"
         }
     }
+    // 原生库安装时解压（等价 android:extractNativeLibs="true"）：APK 里的 .so 改用 deflate 压缩，
+    // 26 个 so 从 55.5MB 降到约 21MB（APK 约 68MB → 34MB）；安装时由 PackageManager 解压到
+    // /data/app/.../lib/arm64，运行时 System.loadLibrary 不变。代价：安装耗时略增、装完多占约 55MB。
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
@@ -106,6 +114,12 @@ dependencies {
     implementation project(':react-native-video')
     // 曲库 SQLite 持久化（不可用时 JS 侧自动回退 AsyncStorage）
     implementation project(':op-engineering_op-sqlite')
+    // 本地歌词制作：whisper.cpp 绑定 + 内嵌 tiny 模型（识别在本机完成，不上传音频）。
+    // 工程名带点，settings.gradle 由 RN autolinking 生成；补丁见 scripts/patch-whisper-rn.mjs。
+    implementation project(':whisper.rn')
+    // sense-voice（粤语识别更好）：sherpa-onnx 离线识别 AAR，本地放在 libs/，构建全程离线。
+    // 模型 model.int8.onnx（约 239MB）由设置页按需下载；tokens/vad 内置在 assets/sense_voice。
+    implementation files('libs/sherpa-onnx-v1.13.6.aar')
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

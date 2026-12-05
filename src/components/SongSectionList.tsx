@@ -9,8 +9,16 @@ import {isRegainingFocus} from '../utils/locate';
 
 interface Section {
   title: string;
+  /** 段头副标题：按专辑分组时显示歌手，避免不同歌手的同名专辑混在一起看不出区别 */
+  subtitle?: string;
   data: Song[];
 }
+
+/** 分段维度：艺术家（默认）或专辑 */
+export type SectionGroupBy = 'artist' | 'album';
+
+const UNKNOWN_ARTIST = '未知艺术家';
+const UNKNOWN_ALBUM = '未知专辑';
 
 export function SongSectionList({
   songs,
@@ -19,6 +27,7 @@ export function SongSectionList({
   emptyText,
   contentContainerStyle,
   sections,
+  groupBy = 'artist',
   onEndReached,
   activeSongId,
   active = true,
@@ -29,8 +38,10 @@ export function SongSectionList({
   emptyText?: string;
   contentContainerStyle?: object;
   sections?: Section[];
+  /** 未传 sections 时按哪个字段分组，默认艺术家 */
+  groupBy?: SectionGroupBy;
   onEndReached?: () => void;
-  /** 当前播放歌曲：按艺术家分组时也要能定位过去。 */
+  /** 当前播放歌曲：分组列表也要能定位过去。 */
   activeSongId?: string;
   /** 页面是否可见/聚焦：不可见时不定位、也不标记已定位（切回来会重新定位）。 */
   active?: boolean;
@@ -46,9 +57,48 @@ export function SongSectionList({
     if (!songs || songs.length === 0) {
       return [];
     }
+    if (groupBy === 'album') {
+      // 专辑用 albumId 做 key（MediaStore 里每张专辑唯一），没有 albumId 时退回
+      // 「歌手 + 专辑名」，避免两位歌手的同名专辑被并成一段。
+      const map = new Map<string, {title: string; artists: Set<string>; data: Song[]}>();
+      for (const song of songs) {
+        const album = song.album || UNKNOWN_ALBUM;
+        const key = song.albumId ? `id:${song.albumId}` : `name:${song.artist}|${album}`;
+        let entry = map.get(key);
+        if (!entry) {
+          entry = {title: album, artists: new Set<string>(), data: []};
+          map.set(key, entry);
+        }
+        entry.data.push(song);
+        if (song.artist) {
+          entry.artists.add(song.artist);
+        }
+      }
+      return Array.from(map.values())
+        .map(entry => {
+          const artists = Array.from(entry.artists).sort((a, b) =>
+            a.localeCompare(b, 'zh-Hans-CN'),
+          );
+          return {
+            title: entry.title,
+            subtitle:
+              artists.length === 0
+                ? UNKNOWN_ARTIST
+                : artists.length === 1
+                  ? artists[0]
+                  : `${artists[0]} 等 ${artists.length} 位歌手`,
+            data: entry.data,
+          };
+        })
+        .sort(
+          (a, b) =>
+            a.title.localeCompare(b.title, 'zh-Hans-CN') ||
+            (a.subtitle ?? '').localeCompare(b.subtitle ?? '', 'zh-Hans-CN'),
+        );
+    }
     const map = new Map<string, Song[]>();
     for (const song of songs) {
-      const key = song.artist || '未知艺术家';
+      const key = song.artist || UNKNOWN_ARTIST;
       const list = map.get(key) ?? [];
       list.push(song);
       map.set(key, list);
@@ -56,7 +106,7 @@ export function SongSectionList({
     return Array.from(map.entries())
       .sort((a, b) => a[0].localeCompare(b[0], 'zh-Hans-CN'))
       .map(([title, data]) => ({title, data}));
-  }, [songs, sections]);
+  }, [songs, sections, groupBy]);
 
   // 分组结果放进 ref：songs 常常每帧都是新数组，进 deps 会让 focus 定位反复重跑
   const groupedRef = useRef(grouped);
@@ -149,12 +199,23 @@ export function SongSectionList({
   );
   const renderSectionHeader = useCallback(
     ({section}: {section: SectionListData<Song>}) => {
-      const {title, data} = section as Section;
+      const {title, subtitle, data} = section as Section;
       return (
         <View style={[styles.header, {backgroundColor: colors.background}]}>
-          <Text style={{color: colors.textDim, fontSize: fs(11), fontWeight: '700'}}>
-            {title}
-          </Text>
+          <View style={styles.headerText}>
+            <Text
+              numberOfLines={1}
+              style={{color: colors.textDim, fontSize: fs(11), fontWeight: '700'}}>
+              {title}
+            </Text>
+            {subtitle ? (
+              <Text
+                numberOfLines={1}
+                style={{color: colors.textFaint, fontSize: fs(10), marginTop: 1}}>
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
           <Text style={{color: colors.textFaint, fontSize: fs(10)}}>
             {data.length}
           </Text>
@@ -220,5 +281,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 4,
+  },
+  headerText: {
+    flex: 1,
+    paddingRight: 12,
   },
 });

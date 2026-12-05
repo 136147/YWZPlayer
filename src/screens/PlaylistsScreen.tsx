@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Alert, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 
 import type {Playlist} from '../types';
@@ -140,9 +140,25 @@ export function PlaylistsScreen({navigation}: Props) {
             label: '删除歌单',
             tone: 'danger',
             onPress: () => {
-              if (selected) {
-                deletePlaylist(selected.id);
+              const target = selected;
+              if (!target) {
+                return;
               }
+              Alert.alert(
+                '删除歌单',
+                `确定删除「${target.name}」吗？歌单里的歌曲不会被从曲库删除，只是不再出现在这个歌单里。`,
+                [
+                  {text: '取消', style: 'cancel'},
+                  {
+                    text: '删除',
+                    style: 'destructive',
+                    onPress: () => {
+                      deletePlaylist(target.id);
+                      setSelected(null);
+                    },
+                  },
+                ],
+              );
             },
           },
         ]}

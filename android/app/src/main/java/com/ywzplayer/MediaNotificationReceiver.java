@@ -17,6 +17,7 @@ public class MediaNotificationReceiver extends BroadcastReceiver {
     static final String ACTION_NEXT = "com.ywzplayer.media.NEXT";
     static final String ACTION_PREV = "com.ywzplayer.media.PREV";
     static final String ACTION_STOP = "com.ywzplayer.media.STOP";
+    static final String ACTION_DESKTOP_LYRICS = "com.ywzplayer.media.DESKTOP_LYRICS";
 
     static PendingIntent pending(Context context, String action, int requestCode) {
         Intent intent = new Intent(context, MediaNotificationReceiver.class);
@@ -52,6 +53,10 @@ public class MediaNotificationReceiver extends BroadcastReceiver {
                 break;
             case ACTION_STOP:
                 MediaNotificationModule.dispatch("stop");
+                break;
+            case ACTION_DESKTOP_LYRICS:
+                // 悬浮窗由服务直接持有，不必绕回 JS：开关/解锁瞬间生效，再抛事件同步设置项
+                DesktopLyricsController.onNotificationAction(context);
                 break;
             default:
                 break;

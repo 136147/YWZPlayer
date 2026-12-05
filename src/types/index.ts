@@ -38,7 +38,7 @@ export type ThemeName = 'graphite' | 'ink' | 'aurora' | 'paper';
 
 export type OrientationMode = 'auto' | 'portrait' | 'landscape';
 
-export type SortMode = 'title' | 'artist' | 'added';
+export type SortMode = 'title' | 'artist' | 'album' | 'added';
 
 export interface Playlist {
   id: string;
@@ -75,10 +75,29 @@ export interface AppInfo {
   versionCode: number;
 }
 
-export interface LyricLine {
-  timeMs: number;
+export interface LyricSegment {
+  startMs: number;
+  endMs: number;
   text: string;
 }
+
+export interface LyricLine {  /** 该句开始时间（渲染时会加上用户设置的歌词偏移） */
+  timeMs: number;
+  text: string;
+  /** 该句结束时间；`.lrc` 来源由下一句起点推断，`.ywzlrc` 来源是显式值 */
+  endMs?: number;
+  /** 句内中段（`.ywzlrc` 才有），用于逐词高亮 */
+  segments?: LyricSegment[];
+}
+
+/** 语音识别模型：tiny 内置在 APK 里，其余首次使用从 hf-mirror 下载到手机 */
+export type AsrModelId = 'tiny' | 'base' | 'small' | 'medium' | 'turbo';
+
+/** 语音识别语言 */
+export type AsrLanguageId = 'auto' | 'zh' | 'yue' | 'en' | 'ja';
+
+/** 歌词制作使用的离线识别引擎 */
+export type AsrEngine = 'whisper' | 'sensevoice';
 
 export interface Settings {
   /** 启动时恢复上次队列与进度 */
@@ -99,6 +118,14 @@ export interface Settings {
   excludedDirs: string[];
   /** 用户在「文件夹管理」里手动重新收录的目录（覆盖录音启发式） */
   includedDirs: string[];
+  /** 桌面歌词悬浮窗（默认关闭；开启需要「显示在其他应用上层」权限） */
+  desktopLyrics: boolean;
+  /** 语音识别歌词用的 whisper 模型（tiny 内置，其余首次使用下载到手机） */
+  asrModel: AsrModelId;
+  /** 语音识别语言：自动 / 普通话 / 粤语 / 英语 / 日语 */
+  asrLanguage: AsrLanguageId;
+  /** 识别引擎：whisper.cpp 或 SenseVoiceSmall（粤语更好） */
+  asrEngine: AsrEngine;
 }
 
 export interface SavedPlayback {

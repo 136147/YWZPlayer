@@ -23,6 +23,16 @@ export interface AutoScrollOptions {
   /** 列表内容换了（比如搜索结果刷新）时重新定位一次。 */
   resetKey?: string;
   /**
+   * 列表里根本没有这首在播歌时，也立刻通知界面显示（`decideLocate` 的 `absent`）。
+   *
+   * 默认 `false`：列表数据可能还在加载，先藏住、等歌到了再定位，避免用户看到
+   * 列表自己滚过去（首页的做法）。但搜索结果不同——在放 A 时搜索 B，
+   * A 永远不在结果里，`absent` 不会自己变成 `scroll`，隐藏就变成永久空白：
+   * 「找到 1 首」但下面什么都没有（用户反馈的 bug）。这种「不存在可滚动目标」
+   * 的界面要把它打开。
+   */
+  revealWhenAbsent?: boolean;
+  /**
    * 页面当前是否可见 / 聚焦（默认 true）。
    *
    * 不可见时**不做定位、也不标记已定位**：bottom-tabs 的隐藏页、
@@ -56,7 +66,7 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
   viewPosition = 0.4,
   options: AutoScrollOptions = {},
 ) {
-  const {onPositioned, resetKey, active = true} = options;
+  const {onPositioned, resetKey, active = true, revealWhenAbsent = false} = options;
   const dataRef = useRef(data);
   dataRef.current = data;
   const lastDoneRef = useRef<string | undefined>(undefined);
@@ -91,8 +101,10 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
     });
     if (decision.kind !== 'scroll') {
       // 没有在播的歌 / 这首歌已经定位过：直接放行显示。
-      // 列表里暂时没有这首歌时不标记，等数据到了（length 变化）再定位。
-      if (decision.kind === 'skip') {
+      // 列表里暂时没有这首歌时不标记，等数据到了（length 变化）再定位；
+      // 但调用方声明「这个列表里不可能有这首歌」时（搜索别的关键词），
+      // 没有可滚动的目标，必须放行，否则列表会永久停留在隐藏状态。
+      if (decision.kind === 'skip' || revealWhenAbsent) {
         onPositioned?.();
       }
       return;
@@ -128,7 +140,16 @@ export function useAutoScrollToCurrent<T extends {id: string}>(
     return () => {
       timers.forEach(clearTimeout);
     };
-  }, [active, currentSongId, length, listRef, viewPosition, onPositioned, resetKey]);
+  }, [
+    active,
+    currentSongId,
+    length,
+    listRef,
+    viewPosition,
+    onPositioned,
+    resetKey,
+    revealWhenAbsent,
+  ]);
 }
 
 /**

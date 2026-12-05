@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 桌面歌词：对话气泡描边 + 两行歌词，纯矢量避免厂商放大通知图标时发虚 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M5,4h14a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-7l-4.5,3.6v-3.6h-2.5a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,8h10v1.6h-10z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,11.4h6.5v1.6h-6.5z" />
+</vector>

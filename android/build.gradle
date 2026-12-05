@@ -9,6 +9,10 @@ buildscript {
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
         kotlinVersion = "2.1.20"
+        // 告诉 reanimated 系构建脚本（whisper.rn 抄了它的 resolveReactNativeDirectory）RN 的位置，
+        // 避免它们走 `node --print require.resolve(...)` 外部进程；本工程开启了 Gradle
+        // configuration cache（android/gradle.properties），配置期外部进程会导致构建失败。
+        REACT_NATIVE_NODE_MODULES_DIR = file("../node_modules/react-native").absolutePath
     }
     repositories {
         maven { url 'https://maven.aliyun.com/repository/google' }

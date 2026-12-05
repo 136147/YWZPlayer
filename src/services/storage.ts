@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type {
+  AsrEngine,
+  AsrLanguageId,
+  AsrModelId,
   Playlist,
   SavedPlayback,
   Settings,
@@ -51,9 +54,24 @@ export const DEFAULT_SETTINGS: Settings = {
   excludeRecordings: true,
   excludedDirs: [],
   includedDirs: [],
+  desktopLyrics: false,
+  asrModel: 'small',
+  asrLanguage: 'zh',
+  asrEngine: 'whisper',
 };
 
 const THEME_VALUES: readonly ThemeName[] = ['graphite', 'ink', 'aurora', 'paper'];
+
+/** 语音识别模型 / 语言 / 引擎白名单（老配置或脏数据一律回落到默认值） */
+export const ASR_MODEL_VALUES: readonly AsrModelId[] = ['small', 'medium'];
+export const ASR_LANGUAGE_VALUES: readonly AsrLanguageId[] = [
+  'auto',
+  'zh',
+  'yue',
+  'en',
+  'ja',
+];
+export const ASR_ENGINE_VALUES: readonly AsrEngine[] = ['whisper', 'sensevoice'];
 
 /** 合法的歌曲 ID 数组（去重、去空） */
 export function normalizeSongIds(input: unknown): string[] {
@@ -99,7 +117,9 @@ export function sanitizeSettings(raw: unknown): Settings {
       ? input.orientation
       : 'auto';
   const sort =
-    input.sort === 'artist' || input.sort === 'added' ? input.sort : 'title';
+    input.sort === 'artist' || input.sort === 'album' || input.sort === 'added'
+      ? input.sort
+      : 'title';
   const offset =
     typeof input.lyricOffsetMs === 'number' && Number.isFinite(input.lyricOffsetMs)
       ? Math.round(input.lyricOffsetMs)
@@ -130,6 +150,19 @@ export function sanitizeSettings(raw: unknown): Settings {
         : DEFAULT_SETTINGS.excludeRecordings,
     excludedDirs: normalizeDirs(input.excludedDirs),
     includedDirs: normalizeDirs(input.includedDirs),
+    desktopLyrics:
+      typeof input.desktopLyrics === 'boolean'
+        ? input.desktopLyrics
+        : DEFAULT_SETTINGS.desktopLyrics,
+    asrModel: ASR_MODEL_VALUES.includes(input.asrModel as AsrModelId)
+      ? (input.asrModel as AsrModelId)
+      : DEFAULT_SETTINGS.asrModel,
+    asrLanguage: ASR_LANGUAGE_VALUES.includes(input.asrLanguage as AsrLanguageId)
+      ? (input.asrLanguage as AsrLanguageId)
+      : DEFAULT_SETTINGS.asrLanguage,
+    asrEngine: ASR_ENGINE_VALUES.includes(input.asrEngine as AsrEngine)
+      ? (input.asrEngine as AsrEngine)
+      : DEFAULT_SETTINGS.asrEngine,
   };
 }
 
@@ -264,7 +297,7 @@ export function sortSongs(songs: ReadonlyArray<Song>, sort: Settings['sort']): S
     return [...songs].sort((a, b) => b.addedAt - a.addedAt);
   }
   const collator = getSortCollator();
-  if (sort === 'artist') {
+  if (sort === 'artist' || sort === 'album') {
     return songs
       .map(song => ({
         song,
@@ -273,13 +306,19 @@ export function sortSongs(songs: ReadonlyArray<Song>, sort: Settings['sort']): S
         track: song.track,
         title: song.title,
       }))
-      .sort(
-        (a, b) =>
-          compareText(collator, a.artist, b.artist) ||
-          compareText(collator, a.album, b.album) ||
+      .sort((a, b) => {
+        const first =
+          sort === 'album'
+            ? compareText(collator, a.album, b.album) ||
+              compareText(collator, a.artist, b.artist)
+            : compareText(collator, a.artist, b.artist) ||
+              compareText(collator, a.album, b.album);
+        return (
+          first ||
           a.track - b.track ||
-          compareText(collator, a.title, b.title),
-      )
+          compareText(collator, a.title, b.title)
+        );
+      })
       .map(item => item.song);
   }
   return songs

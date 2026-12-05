@@ -5,7 +5,14 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {StyleSheet, Text, TextInput, ToastAndroid, View} from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  ToastAndroid,
+  View,
+} from 'react-native';
 import type {FlashListRef} from '@shopify/flash-list';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useIsFocused, useNavigation} from '@react-navigation/native';
@@ -17,8 +24,9 @@ import {usePlayer} from '../state/PlayerContext';
 import {useTheme} from '../theme/theme';
 import {useTopAreaHeight} from '../theme/topArea';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {EmptyState, Screen} from '../components/Common';
+import {EmptyState, IconImage, Screen} from '../components/Common';
 import searchIcon from '../assets/icons/search.png';
+import closeIcon from '../assets/icons/close.png';
 import {SongList} from '../components/SongList';
 import {useScrollIndicator} from '../components/ScrollIndicator';
 import {
@@ -26,7 +34,6 @@ import {
 } from '../components/useAutoScrollToCurrent';
 import {ActionSheetModal, PlaylistPickerModal} from '../components/Modals';
 import {playlistAddMessage} from '../utils/playlistFeedback';
-import {openPlayer} from '../navigation/openPlayer';
 
 export function SearchScreen() {
   const navigation =
@@ -39,7 +46,7 @@ export function SearchScreen() {
     addToPlaylist,
     createPlaylistWithSongs,
   } = useLibrary();
-  const {playQueue, currentSong} = usePlayer();
+  const {playQueue, currentSong, pause, isPlaying} = usePlayer();
   // 搜索是 tab：在首页播放时它不可见，定位要等切回搜索页再做
   const isFocused = useIsFocused();
   const {colors, fs, isLandscape} = useTheme();
@@ -51,6 +58,12 @@ export function SearchScreen() {
   const [moreSong, setMoreSong] = useState<Song | null>(null);
   const [pickerSong, setPickerSong] = useState<Song | null>(null);
   const listRef = useRef<FlashListRef<Song>>(null);
+  const inputRef = useRef<TextInput>(null);
+  // 输入框靠右的「清除」按钮：清空关键词回到全部歌曲，并保持聚焦方便继续输入
+  const clearQuery = useCallback(() => {
+    setQuery('');
+    inputRef.current?.focus();
+  }, []);
   // 过滤用「延迟值」：输入框按键立即回显，几千首的全量过滤落在低优先级渲染里
   const deferredQuery = useDeferredValue(query);
 
@@ -69,6 +82,8 @@ export function SearchScreen() {
 
   // 和首页一致：进入/返回搜索页时定位到正在播放的歌。
   // 搜索结果每变一次都先隐藏列表、定位好再显示（用户：搜索完等一下、别闪跳）。
+  // revealWhenAbsent：在放 A 时搜索 B，A 永远不在结果里，定位逻辑没有可滚目标；
+  // 不打开这个开关，列表就会一直隐藏——「找到 1 首」下面却全是空白（用户反馈）。
   const [revealedFor, setRevealedFor] = useState<string | null>(null);
   const revealResults = useCallback(
     () => setRevealedFor(deferredQuery),
@@ -78,6 +93,7 @@ export function SearchScreen() {
     onPositioned: revealResults,
     resetKey: deferredQuery,
     active: isFocused,
+    revealWhenAbsent: true,
   });
   const resultsRevealed = revealedFor === deferredQuery;
 
@@ -108,23 +124,39 @@ export function SearchScreen() {
             <Text style={{color: colors.text, fontSize: fs(18), fontWeight: '900'}}>
               搜索
             </Text>
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="歌名 / 艺术家 / 专辑 / 文件名"
-              placeholderTextColor={colors.textFaint}
-              autoCorrect={false}
+            <View
               style={[
-                styles.input,
-                styles.inputLandscape,
-                {
-                  color: colors.text,
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  fontSize: fs(13),
-                },
-              ]}
-            />
+                styles.inputWrap,
+                styles.inputWrapLandscape,
+                {backgroundColor: colors.surface, borderColor: colors.border},
+              ]}>
+              <TextInput
+                ref={inputRef}
+                value={query}
+                onChangeText={setQuery}
+                placeholder="歌名 / 艺术家 / 专辑 / 文件名"
+                placeholderTextColor={colors.textFaint}
+                autoCorrect={false}
+                style={[
+                  styles.inputInner,
+                  styles.inputInnerLandscape,
+                  {color: colors.text, fontSize: fs(13)},
+                ]}
+              />
+              {query.length > 0 ? (
+                <Pressable
+                  onPress={clearQuery}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="清除搜索内容">
+                  <IconImage
+                    source={closeIcon}
+                    size={20}
+                    color={colors.textDim}
+                  />
+                </Pressable>
+              ) : null}
+            </View>
             <Text style={{color: colors.textFaint, fontSize: fs(11), marginLeft: 10}}>
               找到 {results.length} 首
             </Text>
@@ -134,22 +166,37 @@ export function SearchScreen() {
             <Text style={{color: colors.text, fontSize: fs(24), fontWeight: '900'}}>
               搜索
             </Text>
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="歌名 / 艺术家 / 专辑 / 文件名"
-              placeholderTextColor={colors.textFaint}
-              autoCorrect={false}
+            <View
               style={[
-                styles.input,
-                {
-                  color: colors.text,
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  fontSize: fs(14),
-                },
-              ]}
-            />
+                styles.inputWrap,
+                {backgroundColor: colors.surface, borderColor: colors.border},
+              ]}>
+              <TextInput
+                ref={inputRef}
+                value={query}
+                onChangeText={setQuery}
+                placeholder="歌名 / 艺术家 / 专辑 / 文件名"
+                placeholderTextColor={colors.textFaint}
+                autoCorrect={false}
+                style={[
+                  styles.inputInner,
+                  {color: colors.text, fontSize: fs(14)},
+                ]}
+              />
+              {query.length > 0 ? (
+                <Pressable
+                  onPress={clearQuery}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="清除搜索内容">
+                  <IconImage
+                    source={closeIcon}
+                    size={20}
+                    color={colors.textDim}
+                  />
+                </Pressable>
+              ) : null}
+            </View>
             <Text style={{color: colors.textFaint, fontSize: fs(11), marginTop: 8}}>
               找到 {results.length} 首
             </Text>
@@ -205,8 +252,16 @@ export function SearchScreen() {
             },
           },
           {
-            label: '打开播放页',
-            onPress: () => openPlayer(navigation),
+            label: '制作歌词',
+            hint: '进入歌词制作，并暂停当前播放',
+            onPress: () => {
+              if (isPlaying) {
+                pause();
+              }
+              if (moreSong) {
+                navigation.navigate('LyricsEditor', {songId: moreSong.id});
+              }
+            },
           },
         ]}
         onClose={() => setMoreSong(null)}
@@ -261,18 +316,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  input: {
+  // 搜索框外框：输入框和靠右「清除」按钮同一行，按钮在框内（参照播放页「我的收藏」弹窗）
+  inputWrap: {
     marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
-    paddingVertical: 11,
   },
-  inputLandscape: {
+  inputWrapLandscape: {
     flex: 1,
     marginTop: 0,
     marginLeft: 12,
-    paddingVertical: 7,
     borderRadius: 10,
+  },
+  inputInner: {
+    flex: 1,
+    paddingVertical: 11,
+  },
+  inputInnerLandscape: {
+    paddingVertical: 7,
   },
 });
